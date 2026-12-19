@@ -248,3 +248,31 @@ i.exp,.bars .exp{background:#e0655d}
 .log .acts a.link{min-height:44px;font-weight:500}
 .sumline{display:grid;grid-template-columns:1fr auto;gap:6px 12px;background:var(--row);border-radius:10px;padding:12px 16px}
 .sumline strong{text-align:right}
+
+/* Reports */
+.rfilters{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.6fr) repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.rfilters .pickbtn{width:100%;max-width:none;font-weight:400}
+.rfilters .menu{right:auto;left:0;font-weight:400}
+.choices{display:flex;gap:8px}
+.choices button{flex:1 1 0;min-width:0;min-height:44px;padding:0 6px;border:1px solid var(--blue);border-radius:8px;background:none;color:var(--text);font-weight:600;cursor:pointer}
+.choices button:hover{background:var(--raised)}
+.choices button[aria-pressed=true]{background:var(--blue);color:#fff}
+.meters{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
+.meters li{display:flex;flex-direction:column;gap:6px}
+.meters .ends{flex-wrap:nowrap;align-items:baseline}
+.meters .ends>:first-child{min-width:0;overflow-wrap:anywhere}
+.meters .ends>strong{white-space:nowrap}
+.meters a.link{min-height:0;display:inline}
+.bar.red div{background:#e0655d}
+.bar.green div{background:#55b484}
+.sumrow{border-top:1px solid var(--rule);padding-top:14px}
+.delivery{display:flex;flex-wrap:wrap;gap:24px;align-items:center}
+.donut{flex:none;width:150px;height:150px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.donut>div{width:100px;height:100px;border-radius:50%;background:var(--card);display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1.25}
+.donut strong{font-size:26px;font-weight:600}
+.keys{flex:1 1 150px;display:flex;flex-direction:column;gap:10px}
+.keys i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:9px}
+.k-ok{background:#55b484}
+.person>div>.fig{font-size:24px}
+@media (max-width:1080px){.rfilters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:480px){.rfilters>:nth-child(-n+2){grid-column:1/-1}}

@@ -3,7 +3,7 @@ import * as data from './data.js';
 import { newestFirst } from './ui.js';
 import { Gauge, MonthlyChart } from './charts.js';
 import { TripPicker } from './trippicker.js';
-import { FUND_TARGET, TRUCK_BUDGETS, fund, totals, monthly, secondTruck, expensesFor, costOf, profitOf, tripText, tripDay, cedis, today } from './lib.js';
+import { FUND_TARGET, fund, totals, monthly, secondTruck, expensesFor, costOf, profitOf, tripText, tripDay, cedis, today } from './lib.js';
 
 const ICONS = {
   up: 'M3 17l6-6 4 4 8-8M15 7h6v6', down: 'M3 7l6 6 4-4 8 8M15 17h6v-6', cedi: 'M16 8a5 5 0 1 0 0 8M12 4v16',
@@ -14,6 +14,9 @@ const plain = (v) => cedis(v).replace('GHS ', '');
 
 export const Stat = ({ label, value, icon, tone }) => html`<div class="stat"><div><div class="muted">${label}</div><div class="fig">${value}</div></div>
   <div class=${'ico ' + tone}><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d=${ICONS[icon]} /></svg></div></div>`;
+export const Stats = ({ t }) => html`<div class="stats"><${Stat} label="Total revenue" value=${cedis(t.revenue)} icon="up" tone="good" /><${Stat} label="Total expenses" value=${cedis(t.spent)} icon="down" tone="bad" />
+      <${Stat} label="Net profit" value=${cedis(t.profit)} icon="cedi" tone=${t.profit < 0 ? 'bad' : 'good'} /><${Stat} label="Profit margin" value=${t.margin === null ? '0%' : t.margin.toFixed(1) + '%'} icon="pct" tone="amber" />
+      <${Stat} label="Profit after emergency fund" value=${cedis(t.after)} icon="shield" tone=${t.after < 0 ? 'bad' : 'blue'} /></div>`;
 const Box = ({ value, label, tone = '' }) => html`<div class=${'box ' + tone}><strong>${value}</strong><div>${label}</div></div>`;
 const Head = ({ title, to, link }) => html`<div class="head"><h2>${title}</h2><a class="link" href=${to}>${link}</a></div>`;
 
@@ -28,7 +31,7 @@ function Road({ loads, costs, onPay }) {
     ${road.length > 1 && html`<div><div class="muted small">Also on the road</div>${road.slice(1).map((o) => html`<div key=${o.ref} class="ends"><a class="link" href=${'#/history/' + o.ref}>${o.ref}, ${o.from} to ${o.to}</a><span class=${'small ' + (tripText(o).late ? 'late' : 'ok')}>${tripText(o).text}</span></div>`)}</div>`}</section>`;
 }
 
-export function Dashboard({ loads, costs, debts, view, setView, onPay }) {
+export function Dashboard({ loads, costs, debts, view, setView, budget, onPay }) {
   const { period } = view;
   const from = period === 'year' ? today().slice(0, 4) + '-01-01' : period === 'month' ? today().slice(0, 7) + '-01' : '';
   const choices = (loads || []).filter((l) => !from || tripDay(l) >= from).sort(newestFirst);
@@ -39,13 +42,10 @@ export function Dashboard({ loads, costs, debts, view, setView, onPay }) {
   const going = t.trips.filter((l) => l.status !== 'done').map((l) => l.ref);
   const f = fund(loads, costs);
   const full = f.balance >= FUND_TARGET;
-  const budget = TRUCK_BUDGETS[0];
   const truck = secondTruck(loads, costs, debts, budget);
   const fundNote = t.putIn > 0 ? cedis(t.putIn) + ' of the net profit went into the emergency fund.' : '';
   return html`${head}
-    <div class="stats"><${Stat} label="Total revenue" value=${cedis(t.revenue)} icon="up" tone="good" /><${Stat} label="Total expenses" value=${cedis(t.spent)} icon="down" tone="bad" />
-      <${Stat} label="Net profit" value=${cedis(t.profit)} icon="cedi" tone=${t.profit < 0 ? 'bad' : 'good'} /><${Stat} label="Profit margin" value=${t.margin === null ? '0%' : t.margin.toFixed(1) + '%'} icon="pct" tone="amber" />
-      <${Stat} label="Profit after emergency fund" value=${cedis(t.after)} icon="shield" tone=${t.after < 0 ? 'bad' : 'blue'} /></div>
+    <${Stats} t=${t} />
     <p class="muted small">${picks.length ? html`Totals, trip summary and chart show ${picks.length === 1 ? picks[0] : picks.length + ' trips'} only.${going.length ? ' ' + going.join(' and ') + (going.length === 1 ? ' is' : ' are') + ' still on the road, so these numbers will change.' : ''} <button type="button" class="link" onClick=${() => setView({ ...view, picks: [] })}>Show all trips</button>` : html`${t.trips.length ? 'Finished trips only' : 'No finished trips ' + (period === 'all' ? 'yet' : period === 'year' ? 'this year' : 'this month')}${t.generalCost ? ', after ' + cedis(t.generalCost) + ' in general truck costs' : ''}. A load on the road is added when you close it.`}${fundNote && html`<br />${fundNote}`}</p>
     <div class="thirds"><${Road} loads=${loads} costs=${costs} onPay=${onPay} />
       <section class="card"><${Head} title="Emergency fund" to="#/fund" link="View fund" /><${Gauge} part=${f.balance / FUND_TARGET} color="#55b484" label="Emergency fund" />

@@ -255,3 +255,22 @@ export function secondTruck(loads, expenses, debts, budget) {
   const left = Math.max(0, round2(budget - saved));
   return { saved, left, owed, count: t.trips.length, part: saved / budget, trips: left === 0 ? 0 : each > 0 ? Math.ceil((left + owed) / each) : null };
 }
+
+// ---------- Reports
+
+// Where the money went, largest first. Adds up to the total expenses exactly.
+export function byCategory(t, expenses) {
+  const refs = new Set(t.trips.map((l) => l.ref));
+  const sums = {};
+  [...expenses.filter((x) => !x.fromFund && refs.has(x.load)), ...t.general].forEach((x) => { sums[x.category] = round2((sums[x.category] || 0) + x.amount); });
+  return Object.entries(sums).map(([name, amount]) => ({ name, amount })).sort((a, b) => b.amount - a.amount);
+}
+
+export function byDirection(trips) {
+  const tema = (l) => /\btema\b/i.test(l.from);
+  return [['Loads from Tema', trips.filter(tema)], ['Other loads', trips.filter((l) => !tema(l))]].map(([name, list]) => {
+    const profit = round2(list.reduce((n, l) => n + l.profit, 0));
+    const revenue = list.reduce((n, l) => n + l.revenue, 0);
+    return { name, count: list.length, profit, average: list.length ? round2(profit / list.length) : null, margin: revenue ? profit / revenue * 100 : null };
+  });
+}

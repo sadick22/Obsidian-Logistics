@@ -6,17 +6,18 @@ import { History } from './history.js';
 import { Fund, blankUse } from './fund.js';
 import { Debts } from './debts.js';
 import { Dashboard } from './dashboard.js';
+import { Reports, blankReport } from './reports.js';
 import { Payments } from './payments.js';
-import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, costOf } from './lib.js';
+import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, costOf, TRUCK_BUDGETS } from './lib.js';
 
 const PAGES = [
-  ['dashboard', 'Dashboard', 'Dashboard', 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z', 6],
-  ['shipments', 'Shipments', 'Shipments', 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8', 2],
-  ['payments', 'Payments', 'Payments', 'M2 5h20v14H2zM2 10h20', 3],
-  ['history', 'Trip history', 'History', 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6', 4],
-  ['reports', 'Reports', 'Reports', 'M5 20v-6M12 20V4M19 20V10', 7],
-  ['fund', 'Emergency fund', 'Fund', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', 5],
-  ['debts', 'Money owed', 'Debts', 'M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', 5],
+  ['dashboard', 'Dashboard', 'Dashboard', 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z'],
+  ['shipments', 'Shipments', 'Shipments', 'M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8'],
+  ['payments', 'Payments', 'Payments', 'M2 5h20v14H2zM2 10h20'],
+  ['history', 'Trip history', 'History', 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6'],
+  ['reports', 'Reports', 'Reports', 'M5 20v-6M12 20V4M19 20V10'],
+  ['fund', 'Emergency fund', 'Fund', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4'],
+  ['debts', 'Money owed', 'Debts', 'M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'],
 ];
 const OUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9';
 
@@ -115,7 +116,12 @@ function Shipments({ loads, costs, draft, setDraft, onPay }) {
     </section>`;
 }
 
-const Soon = ({ title, step }) => html`<div class="head"><h1>${title}</h1></div><section class="card"><h2>Not built yet</h2><p class="muted">This page comes in step ${step}. All the other pages are ready to use now.</p></section>`;
+// The truck budget chosen in Reports, remembered in this browser
+const savedBudget = () => {
+  let b = 0;
+  try { b = Number(localStorage.getItem('obsidian_truck_budget')); } catch (e) { /* fine without it */ }
+  return TRUCK_BUDGETS.includes(b) ? b : TRUCK_BUDGETS[0];
+};
 
 function Shell({ user }) {
   const [{ page, item }, setPlace] = useState(fromUrl);
@@ -125,6 +131,9 @@ function Shell({ user }) {
   const [debts, setDebts] = useState(null);
   const [draft, setDraft] = useState(blankLoad);
   const [payDraft, setPayDraft] = useState(() => ({ form: blankExpense(), photo: null }));
+  const [report, setReport] = useState(blankReport);
+  const [budget, keepBudget] = useState(savedBudget);
+  const setBudget = (b) => { keepBudget(b); try { localStorage.setItem('obsidian_truck_budget', b); } catch (e) { /* fine without it */ } };
   const [fundDraft, setFundDraft] = useState(blankUse);
   const [sel, setSel] = useState('');
   const [view, setView] = useState({ period: 'all', picks: [] });
@@ -155,12 +164,12 @@ function Shell({ user }) {
       <p class="test">Test version. Entries here will be cleared before you start with your real trips.</p>
       ${!data.canEdit() && html`<p class="view">You can view everything here. Only the owner can add or change entries.</p>`}
       ${lost && html`<p class="alert" role="alert">Could not load your data. Check your connection and refresh the page.</p>`}
-      ${page === 'dashboard' ? html`<${Dashboard} loads=${loads} costs=${costs} debts=${debts} view=${view} setView=${setView} onPay=${pay} />`
+      ${page === 'dashboard' ? html`<${Dashboard} loads=${loads} costs=${costs} debts=${debts} view=${view} setView=${setView} budget=${budget} onPay=${pay} />`
         : page === 'shipments' ? html`<${Shipments} loads=${loads} costs=${costs} draft=${draft} setDraft=${setDraft} onPay=${pay} />`
         : page === 'payments' ? html`<${Payments} loads=${loads} costs=${costs} sel=${sel} setSel=${setSel} draft=${payDraft} setDraft=${setPayDraft} />`
         : page === 'history' ? html`<${History} key=${item} item=${item} loads=${loads} costs=${costs} find=${find} setFind=${setFind} onPay=${pay} />`
         : page === 'fund' ? html`<${Fund} loads=${loads} costs=${costs} draft=${fundDraft} setDraft=${setFundDraft} />`
-        : page === 'debts' ? html`<${Debts} debts=${debts} />` : html`<${Soon} title=${current[1]} step=${current[4]} />`}
+        : page === 'debts' ? html`<${Debts} debts=${debts} />` : html`<${Reports} loads=${loads} costs=${costs} debts=${debts} view=${report} setView=${setReport} budget=${budget} setBudget=${setBudget} />`}
     </main>
     <nav class="tabs" aria-label="Pages">${PAGES.map(([id, , short]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}>${short}</a>`)}</nav>
   </div>`;
