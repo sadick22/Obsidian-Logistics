@@ -163,3 +163,56 @@ a.link{display:inline-flex;align-items:center}
 .ends>strong:first-child{overflow-wrap:anywhere;min-width:0}
 .add{border-top:1px solid var(--rule);padding-top:18px}
 @media (max-width:1080px){.halves{grid-template-columns:minmax(0,1fr)}}
+
+/* Dashboard and Reports */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:20px}
+.stat{background:linear-gradient(110deg,#1b1b22,#272634);border:1px solid var(--line);border-left:3px solid #453f73;border-radius:12px;padding:14px 16px 16px;position:relative;min-width:0}
+.stat .muted{min-height:38px;padding-right:44px;display:flex;align-items:center}
+.fig{font-size:25px;font-weight:600;line-height:1.3;white-space:nowrap}
+.ico{position:absolute;top:14px;right:14px;width:38px;height:38px;border-radius:10px;display:flex;align-items:center;justify-content:center}
+.good{background:#173327;color:var(--green)}
+.bad{background:#3a1d20;color:var(--red)}
+.blue{background:#26264d;color:#a3a3ff}
+.amber{background:#382c16;color:#efbf62}
+.thirds{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:20px}
+.wide{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:20px;align-items:start}
+.card .head{flex-wrap:nowrap}
+.card .head>.link,.card .head>.btn{flex:none}
+.route{font-size:18px;font-weight:600;min-height:0!important;color:var(--text);text-align:left}
+.strip{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 12px;padding:12px 16px;border-radius:10px;font-weight:600}
+.gauge{position:relative;width:190px;max-width:100%;margin:0 auto}
+.gauge svg{display:block;width:100%}
+.gauge>div{position:absolute;left:0;right:0;bottom:2px;text-align:center;font-size:28px;font-weight:600}
+.boxes{display:flex;gap:12px}
+.box{flex:1 1 0;min-width:0;border-radius:10px;padding:12px 8px;text-align:center}
+.box:not(.good):not(.bad):not(.blue){background:var(--raised)}
+.box strong{font-size:21px;font-weight:600;line-height:1.3;white-space:nowrap}
+.box div{font-size:14px;color:#bab6cc}
+.recent{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--row);border-radius:10px;padding:12px 16px;color:inherit;text-decoration:none}
+.recent:hover{background:var(--raised)}
+.recent>div:first-child{min-width:0;overflow-wrap:anywhere}
+.recent .n{text-align:right;white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px}
+.legend span{display:flex;align-items:center;gap:7px}
+.legend i{width:12px;height:12px;border-radius:3px}
+i.rev,.bars .rev{background:var(--blue-2)}
+i.exp,.bars .exp{background:#e0655d}
+.plot{display:flex;gap:10px;height:270px;font-size:14px;color:var(--muted)}
+.ticks{display:flex;flex-direction:column;justify-content:space-between;text-align:right;padding-bottom:38px;line-height:12px}
+.cols{position:relative;flex:1 1 auto;min-width:0;display:flex;background:repeating-linear-gradient(to bottom,#34333f 0 1px,transparent 1px 25%) 0 6px/100% calc(100% - 49px) no-repeat}
+.col{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;padding:6px 0 0;border:0;background:none;color:inherit;font-size:14px;cursor:default}
+.col.on{background:rgba(255,255,255,.05)}
+.col.on .bars{filter:brightness(1.15)}
+.bars{flex:1 1 auto;width:100%;min-height:0;display:flex;align-items:flex-end;justify-content:center;gap:2px;border-bottom:1px solid #4a4858}
+.bars span{flex:0 1 24px;border-radius:4px 4px 0 0}
+.mon{height:43px;padding-top:5px;line-height:18px;display:flex;flex-direction:column;align-items:center}
+.mon small{font-size:12px}
+.tip{position:absolute;top:0;z-index:2;margin:0 6px;background:#0f0f13;border:1px solid var(--edge);border-radius:10px;padding:10px 12px;color:var(--text);white-space:nowrap;pointer-events:none}
+.tip i{display:inline-block;width:12px;height:3px;border-radius:2px;margin-right:8px;vertical-align:middle}
+.table summary{min-height:44px;display:flex;align-items:center;color:var(--gold-2);font-weight:500;cursor:pointer}
+.table table{width:100%;border-collapse:collapse}
+.table th,.table td{padding:8px 4px;border-bottom:1px solid var(--rule);text-align:left;font-weight:400}
+.table thead th{font-size:14px;font-weight:600}
+.table .n{text-align:right;font-variant-numeric:tabular-nums}
+@media (max-width:1080px){.wide{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:480px){.col,.plot{font-size:12px}.card .head{flex-wrap:wrap}}

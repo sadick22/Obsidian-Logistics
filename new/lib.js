@@ -199,3 +199,52 @@ export function checkRepayment(f, left) {
   else if (f.paidOn > today()) errors.paidOn = 'That day has not come yet.';
   return { values: { amount: amount && round2(amount), paidOn: f.paidOn }, errors, ok: !Object.keys(errors).length };
 }
+
+// ---------- Totals, shared by Dashboard and Reports so they always agree
+// A finished trip counts on the day it finished, a general truck cost on the day it was paid.
+
+export function totals(loads, expenses, from = '', to = '') {
+  const inside = (day) => (!from || day >= from) && (!to || day <= to);
+  const trips = loads.filter((l) => l.status === 'done' && inside(l.finishedOn))
+    .map((l) => { const spent = total(expensesFor(expenses, l.ref)); return { ...l, spent, profit: round2(l.revenue - spent), late: tripText(l).late }; })
+    .sort((a, b) => (a.finishedOn < b.finishedOn ? 1 : a.finishedOn > b.finishedOn ? -1 : a.ref < b.ref ? 1 : -1));
+  const general = expenses.filter((x) => x.load === GENERAL && inside(x.spentOn));
+  const sum = (list, k) => round2(list.reduce((t, x) => t + x[k], 0));
+  const revenue = sum(trips, 'revenue');
+  const generalCost = total(general);
+  const spent = round2(sum(trips, 'spent') + generalCost);
+  return { trips, general, generalCost, revenue, spent, profit: round2(revenue - spent), margin: revenue ? (revenue - spent) / revenue * 100 : null, late: trips.filter((l) => l.late).length };
+}
+
+// Every month from the first to the last with money in it, quiet months included, newest 12 at most
+export function monthly({ trips, general }) {
+  const m = {};
+  const at = (day) => (m[day.slice(0, 7)] = m[day.slice(0, 7)] || { revenue: 0, spent: 0 });
+  trips.forEach((l) => { const k = at(l.finishedOn); k.revenue += l.revenue; k.spent += l.spent; });
+  general.forEach((x) => { at(x.spentOn).spent += x.amount; });
+  const keys = Object.keys(m).sort();
+  if (!keys.length) return { months: [], cut: false };
+  const months = [];
+  let [y, n] = keys[0].split('-').map(Number);
+  for (let k = keys[0]; k <= keys[keys.length - 1];) {
+    const v = m[k] || { revenue: 0, spent: 0 };
+    months.push({ month: k, revenue: round2(v.revenue), spent: round2(v.spent), profit: round2(v.revenue - v.spent) });
+    n += 1; if (n > 12) { n = 1; y += 1; }
+    k = y + '-' + String(n).padStart(2, '0');
+  }
+  return { months: months.slice(-12), cut: months.length > 12 };
+}
+
+export const TRUCK_BUDGETS = [600000, 700000, 800000];
+
+// What is left for a second truck once the emergency fund and repayments are taken out of all profit
+export function secondTruck(loads, expenses, debts, budget) {
+  const t = totals(loads, expenses);
+  const f = fund(loads, expenses);
+  const saved = round2(t.profit - f.balance - debts.reduce((n, d) => n + repaid(d), 0));
+  const owed = round2(debts.reduce((n, d) => n + stillOwed(d), 0));
+  const put = f.log.reduce((n, e) => n + (e.spend ? 0 : e.change), 0);
+  const each = t.trips.length ? (t.profit - put) / t.trips.length : 0;
+  const left = Math.max(0, round2(budget - saved));
+  return { saved, left, owed, count: t.trips.length, part: saved / budget, trips: left === 0 ? 0 : each > 0 ? Math.ceil((left + owed) / each) : null };
+}

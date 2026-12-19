@@ -4,6 +4,7 @@ import { newestFirst } from './ui.js';
 import { LoadForm } from './loadform.js';
 import { History } from './history.js';
 import { Savings } from './savings.js';
+import { Dashboard } from './dashboard.js';
 import { Payments } from './payments.js';
 import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, total } from './lib.js';
 
@@ -24,7 +25,7 @@ const Logo = ({ size = 42 }) => html`<svg width=${size} height=${size} viewBox="
 // #/history is a page, #/history/OBS-001 is one trip on it
 const fromUrl = () => {
   const [p, item = ''] = location.hash.replace(/^#\/?/, '').split('/');
-  return PAGES.some((x) => x[0] === p) ? { page: p, item } : { page: 'shipments', item: '' };
+  return PAGES.some((x) => x[0] === p) ? { page: p, item } : { page: 'dashboard', item: '' };
 };
 
 // The current dashboard already stores this person's name and role in the browser
@@ -112,7 +113,7 @@ function Shipments({ loads, costs, draft, setDraft, onPay }) {
     </section>`;
 }
 
-const Soon = ({ title, step }) => html`<div class="head"><h1>${title}</h1></div><section class="card"><h2>Not built yet</h2><p class="muted">This page comes in step ${step}. Shipments, Payments, Trip history and Savings and debts are ready to use now.</p></section>`;
+const Soon = ({ title, step }) => html`<div class="head"><h1>${title}</h1></div><section class="card"><h2>Not built yet</h2><p class="muted">This page comes in step ${step}. All the other pages are ready to use now.</p></section>`;
 
 function Shell({ user }) {
   const [{ page, item }, setPlace] = useState(fromUrl);
@@ -123,6 +124,7 @@ function Shell({ user }) {
   const [draft, setDraft] = useState(blankLoad);
   const [payDraft, setPayDraft] = useState(() => ({ form: blankExpense(), photo: null }));
   const [sel, setSel] = useState('');
+  const [period, setPeriod] = useState('all');
   const [lost, setLost] = useState(false);
   useEffect(() => {
     const on = () => { setPlace(fromUrl()); scrollTo(0, 0); };
@@ -150,7 +152,8 @@ function Shell({ user }) {
       <p class="test">Test version. Entries here will be cleared before you start with your real trips.</p>
       ${!data.canEdit() && html`<p class="view">You can view everything here. Only the owner can add or change entries.</p>`}
       ${lost && html`<p class="alert" role="alert">Could not load your data. Check your connection and refresh the page.</p>`}
-      ${page === 'shipments' ? html`<${Shipments} loads=${loads} costs=${costs} draft=${draft} setDraft=${setDraft} onPay=${pay} />`
+      ${page === 'dashboard' ? html`<${Dashboard} loads=${loads} costs=${costs} debts=${debts} period=${period} setPeriod=${setPeriod} onPay=${pay} />`
+        : page === 'shipments' ? html`<${Shipments} loads=${loads} costs=${costs} draft=${draft} setDraft=${setDraft} onPay=${pay} />`
         : page === 'payments' ? html`<${Payments} loads=${loads} costs=${costs} sel=${sel} setSel=${setSel} draft=${payDraft} setDraft=${setPayDraft} />`
         : page === 'history' ? html`<${History} key=${item} item=${item} loads=${loads} costs=${costs} find=${find} setFind=${setFind} onPay=${pay} />`
         : page === 'savings' ? html`<${Savings} loads=${loads} costs=${costs} debts=${debts} />` : html`<${Soon} title=${current[1]} step=${current[4]} />`}
