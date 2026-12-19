@@ -149,3 +149,28 @@ export function fund(loads, expenses) {
   });
   return { balance, log };
 }
+
+// ---------- Trips
+
+export const tripText = (l) => {
+  if (l.status !== 'done') { const p = progress(l); return { text: p.text, late: p.late }; }
+  const over = daysBetween(l.loadedOn, l.finishedOn) + 1 - l.daysExpected;
+  return over > 0 ? { text: 'Finished ' + over + (over === 1 ? ' day late' : ' days late'), late: true } : { text: 'Finished on time', late: false };
+};
+
+export function checkTrip(form) {
+  const r = checkLoad(form);
+  if (form.finishedOn === undefined) return r;
+  const day = form.finishedOn;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) r.errors.finishedOn = 'Choose the day the trip finished.';
+  else if (day < form.loadedOn) r.errors.finishedOn = 'It cannot finish before it was loaded.';
+  else if (day > today()) r.errors.finishedOn = 'That day has not come yet.';
+  return { load: { ...r.load, finishedOn: day }, errors: r.errors, ok: !Object.keys(r.errors).length };
+}
+
+// Every word typed must appear somewhere in the trip
+export function findTrips(loads, { q, status }) {
+  const words = q.toLowerCase().split(/[\s,]+/).filter(Boolean);
+  return loads.filter((l) => (status === 'all' || l.status === status)
+    && words.every((w) => [l.ref, l.from, l.to, l.goods, l.driver, l.truck, niceDate(l.loadedOn)].join(' ').toLowerCase().includes(w)));
+}

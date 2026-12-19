@@ -90,8 +90,13 @@ async function openLoad(t, ref) {
   if (snap.data().status !== 'road') stop('closed');
 }
 
+// A finished trip keeps its place: pass its finishedOn along and only the details change.
 export const saveShipment = (ref, load) => runTransaction(db, async (t) => {
-  await openLoad(t, ref);
+  if (load.finishedOn) {
+    const snap = await t.get(shipment(ref));
+    if (!snap.exists()) stop('gone');
+    if (snap.data().status !== 'done') stop('reopened');
+  } else await openLoad(t, ref);
   t.update(shipment(ref), { ...load, ...stamp() });
 });
 
@@ -107,8 +112,9 @@ export const finishTrip = (ref, finishedOn) => runTransaction(db, async (t) => {
 });
 
 export const reopenTrip = (ref) => runTransaction(db, async (t) => {
-  if (!(await t.get(shipment(ref))).exists()) stop('gone');
-  t.update(shipment(ref), { status: 'road', finishedOn: null, ...stamp() });
+  const snap = await t.get(shipment(ref));
+  if (!snap.exists()) stop('gone');
+  t.update(shipment(ref), { status: 'road', finishedOn: null, lastFinishedOn: snap.data().finishedOn || snap.data().lastFinishedOn || null, ...stamp() });
 });
 
 export function watchExpenses(cb, onError) {
@@ -148,6 +154,7 @@ export function problem(e) {
   console.error(e);
   if (e && e.code === 'permission-denied') return 'Your account is not allowed to change this. Sign out and sign in again.';
   if (e && e.code === 'closed') return 'This trip is already closed. Reopen it in Payments to change it.';
+  if (e && e.code === 'reopened') return 'Someone has just reopened this trip. Cancel, check it and try again.';
   if (e && e.code === 'gone') return 'Someone has already deleted this.';
   return 'That was not saved. Check your connection and try again.';
 }

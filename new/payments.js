@@ -7,7 +7,7 @@ import {
   cedis, niceDate, progress, today, toNumber, round2, daysBetween,
 } from './lib.js';
 
-function Receipt({ receipt, onClose }) {
+export function Receipt({ receipt, onClose }) {
   const box = useRef(null);
   const [got, setGot] = useState(null);
   const [error, setError] = useState('');
@@ -63,7 +63,7 @@ function ExpenseForm({ form, setForm, photo, setPhoto, kept, dropKept, errors, b
   </form>`;
 }
 
-function Cost({ x, locked, onEdit, onRemove, onReceipt }) {
+export function Cost({ x, locked, onEdit, onRemove, onReceipt }) {
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
   const remove = async () => { setBusy(true); if (!(await onRemove())) { setBusy(false); setSure(false); } };
@@ -79,7 +79,7 @@ function Cost({ x, locked, onEdit, onRemove, onReceipt }) {
 
 function CloseTrip({ load, its, busy, onClose }) {
   const [asking, setAsking] = useState(false);
-  const [day, setDay] = useState(today() < load.loadedOn ? load.loadedOn : today());
+  const [day, setDay] = useState(load.lastFinishedOn || (today() < load.loadedOn ? load.loadedOn : today()));
   const [error, setError] = useState('');
   const missing = ['Fuel', 'Driver pay'].filter((c) => !its.some((x) => x.category === c)).map((c) => c.toLowerCase());
   const go = () => {
