@@ -90,6 +90,6 @@ export function Fund({ loads, costs, draft, setDraft }) {
               onEdit=${() => { setEdit({ old: e.spend, form: toExpenseForm(e.spend), photo: null, keep: !!e.spend.receipt }); setErrors({}); setNote(null); toTop(); }}
               onRemove=${async () => { const good = await run(() => data.removeExpense(e.spend), (e.spend.note || e.spend.category) + ' deleted. ' + cedis(e.spend.amount) + ' is back in the fund.'); if (good && edit && edit.old.id === e.spend.id) leave(); return good; }} />`)}</ul>
             ${lines.length > 10 && html`<div><button type="button" class="link" onClick=${() => setAll(!all)}>${all ? 'Show less' : 'Show all ' + lines.length}</button></div>`}`}
-        <p class="muted small">Anything paid from the fund also counts as an expense in your profit, so there is no need to add it again in Payments.</p></section></div>
+        <p class="muted small">Using the fund only lowers the fund. It does not change your net profit, because that money was already set aside.</p></section></div>
     ${receipt && html`<${Receipt} key=${receipt.id} receipt=${receipt} onClose=${() => setReceipt(null)} />`}`;
 }

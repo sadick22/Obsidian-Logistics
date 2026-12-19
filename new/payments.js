@@ -3,7 +3,7 @@ import * as data from './data.js';
 import { Field, newestFirst } from './ui.js';
 import { prepareReceipt } from './photo.js';
 import {
-  GENERAL, CATEGORIES, blankExpense, checkExpense, toExpenseForm, expensesFor, total, profitOf, fund,
+  GENERAL, CATEGORIES, blankExpense, checkExpense, toExpenseForm, expensesFor, costOf, profitOf, fund,
   cedis, niceDate, progress, today, toNumber, round2, daysBetween,
 } from './lib.js';
 
@@ -59,7 +59,7 @@ export function ExpenseForm({ fund: own, summary, children, form, setForm, photo
       ${named && html`<span class="muted small">${named}</span><button type="button" class="link" onClick=${() => { setPhoto(null); if (!photo && kept) dropKept(); }}>Remove</button>`}</div>
       ${fileError && html`<span class="err" role="alert">${fileError}</span>`}</div>
     ${!own && html`<div><label class="tick"><input id="e-fromFund" type="checkbox" checked=${form.fromFund} disabled=${fundLeft <= 0 && !form.fromFund} onChange=${(e) => setForm({ ...form, fromFund: e.target.checked })} />Paid from the emergency fund</label>
-      ${errors.fromFund ? html`<span class="err">${errors.fromFund}</span>` : html`<span class="hint">${fundLeft > 0 ? cedis(fundLeft) + ' in the fund' : 'The fund is empty. It starts filling when you close a trip with a profit.'}</span>`}</div>`}
+      ${errors.fromFund ? html`<span class="err">${errors.fromFund}</span>` : html`<span class="hint">${fundLeft > 0 ? cedis(fundLeft) + ' in the fund. It will only lower the fund, not your profit.' : 'The fund is empty. It starts filling when you close a trip with a profit.'}</span>`}</div>`}
     ${summary}
     <div class="row-btns"><button class="btn" disabled=${busy || reading}>${busy ? 'Saving' : editing ? 'Save changes' : own ? 'Save' : 'Add expense'}</button>
       ${editing && html`<button type="button" class="btn line" onClick=${onCancel} disabled=${busy}>Cancel</button>`}</div>
@@ -71,7 +71,7 @@ export function Cost({ x, locked, onEdit, onRemove, onReceipt }) {
   const [busy, setBusy] = useState(false);
   const remove = async () => { setBusy(true); if (!(await onRemove())) { setBusy(false); setSure(false); } };
   const about = x.category + ', ' + cedis(x.amount);
-  return html`<div class="cost"><div class="what"><strong>${x.category}</strong><div class="muted small">${[niceDate(x.spentOn), x.note, x.currency === 'CFA' ? x.paid.toLocaleString('en-GB') + ' CFA at ' + x.rate : '', x.fromFund ? 'Emergency fund' : ''].filter(Boolean).join(', ')}</div></div>
+  return html`<div class="cost"><div class="what"><strong>${x.category}</strong><div class="muted small">${[niceDate(x.spentOn), x.note, x.currency === 'CFA' ? x.paid.toLocaleString('en-GB') + ' CFA at ' + x.rate : '', x.fromFund ? 'paid by the emergency fund, not taken off your profit' : ''].filter(Boolean).join(', ')}</div></div>
     <strong>${cedis(x.amount)}</strong>
     ${(x.receipt || !locked) && html`<div class="acts">${sure
       ? html`<span>Delete this expense?</span><button type="button" class="btn danger" disabled=${busy} onClick=${remove}>Delete</button><button type="button" class="btn line" disabled=${busy} onClick=${() => setSure(false)}>Keep</button>`
@@ -159,9 +159,9 @@ export function Payments({ loads, costs, sel, setSel, draft, setDraft }) {
     </select><//></div>
     <section class="card balance">${load
       ? html`<div class=${'big' + (left < 0 ? ' minus' : '')}><div class="muted">${closed ? 'Final profit' : 'Left from this load'}</div><div>${cedis(left)}</div></div>
-        <div><div class="muted">Revenue</div><div class="num">${cedis(load.revenue)}</div></div><div><div class="muted">Spent</div><div class="num">${cedis(total(its))}</div></div>
+        <div><div class="muted">Revenue</div><div class="num">${cedis(load.revenue)}</div></div><div><div class="muted">Spent</div><div class="num">${cedis(costOf(its))}</div></div>
         <div><div class="muted">${closed ? 'Finished' : 'On the road'}</div><div class="num">${closed ? niceDate(load.finishedOn) : progress(load).text}</div></div>`
-      : html`<div class="big"><div class="muted">General costs so far</div><div>${cedis(total(its))}</div></div><p class="muted">For costs that belong to the truck and not to one load, like insurance or a battery.</p>`}</section>
+      : html`<div class="big"><div class="muted">General costs so far</div><div>${cedis(costOf(its))}</div></div><p class="muted">For costs that belong to the truck and not to one load, like insurance or a battery.</p>`}</section>
     <div class=${locked ? '' : 'two'}>
       ${!locked && html`<${ExpenseForm} key=${edit ? edit.old.id : 'new'} form=${now.form} setForm=${(form) => change({ form })} photo=${now.photo} setPhoto=${(photo) => change({ photo })}
         kept=${edit && edit.keep ? edit.old.receipt : null} dropKept=${() => change({ keep: false })} errors=${errors} busy=${busy} editing=${!!edit} fundLeft=${money} loadRate=${load && load.rate} onSave=${save} onCancel=${leave} />`}

@@ -7,7 +7,7 @@ import { Fund, blankUse } from './fund.js';
 import { Debts } from './debts.js';
 import { Dashboard } from './dashboard.js';
 import { Payments } from './payments.js';
-import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, total } from './lib.js';
+import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, costOf } from './lib.js';
 
 const PAGES = [
   ['dashboard', 'Dashboard', 'Dashboard', 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z', 6],
@@ -60,7 +60,7 @@ function Load({ l, costs, onEdit, onRemove, onPay }) {
     <div class="what"><span class="ref">${l.ref}</span><div><strong>${l.from} to ${l.to}</strong></div>
       <div class="muted">${l.goods}, ${l.weight} tonnes. ${l.driver}, ${l.truck}</div>
       <div class="small"><span class=${p.late ? 'late' : 'ok'}>${p.text}</span><span class="muted">, loaded ${niceDate(l.loadedOn)}</span></div></div>
-    <div class="money"><strong>${cedis(l.revenue)}</strong>${costs.length > 0 && html`<div class="muted small">${cedis(round2(l.revenue - total(costs)))} left</div>`}${l.currency === 'CFA' && html`<div class="muted small">${l.amount.toLocaleString('en-GB')} CFA at ${l.rate}</div>`}</div>
+    <div class="money"><strong>${cedis(l.revenue)}</strong>${costs.length > 0 && html`<div class="muted small">${cedis(round2(l.revenue - costOf(costs)))} left</div>`}${l.currency === 'CFA' && html`<div class="muted small">${l.amount.toLocaleString('en-GB')} CFA at ${l.rate}</div>`}</div>
     ${!data.canEdit() ? null : sure
       ? html`<div class="row-btns" role="group" aria-label=${'Delete ' + l.ref}><span>Delete ${l.ref}${costs.length ? ' and its ' + costs.length + (costs.length === 1 ? ' expense' : ' expenses') : ''} for good?</span><button type="button" class="btn danger" disabled=${busy} onClick=${remove}>Delete</button><button type="button" class="btn line" disabled=${busy} onClick=${() => setSure(false)}>Keep</button></div>`
       : html`<div class="row-btns"><button type="button" class="btn line" onClick=${onPay} aria-label=${'Add expense to ' + l.ref}>Add expense</button><button type="button" class="btn line" onClick=${onEdit} aria-label=${'Edit ' + l.ref}>Edit</button><button type="button" class="btn line" onClick=${() => setSure(true)} aria-label=${'Delete ' + l.ref}>Delete</button></div>`}

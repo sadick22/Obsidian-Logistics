@@ -3,7 +3,7 @@ import * as data from './data.js';
 import { newestFirst } from './ui.js';
 import { Gauge, MonthlyChart } from './charts.js';
 import { TripPicker } from './trippicker.js';
-import { FUND_TARGET, TRUCK_BUDGETS, fund, totals, monthly, secondTruck, expensesFor, total, profitOf, tripText, tripDay, cedis, today } from './lib.js';
+import { FUND_TARGET, TRUCK_BUDGETS, fund, totals, monthly, secondTruck, expensesFor, costOf, profitOf, tripText, tripDay, cedis, today } from './lib.js';
 
 const ICONS = {
   up: 'M3 17l6-6 4 4 8-8M15 7h6v6', down: 'M3 7l6 6 4-4 8 8M15 17h6v-6', cedi: 'M16 8a5 5 0 1 0 0 8M12 4v16',
@@ -24,7 +24,7 @@ function Road({ loads, costs, onPay }) {
   const t = tripText(l);
   return html`<section class="card"><div class="head"><h2>On the road</h2><button type="button" class="link" onClick=${() => onPay(l.ref)}>Open payments</button></div>
     <div><a class="link route" href=${'#/history/' + l.ref}>${l.from} to ${l.to}</a><div class="muted">${l.ref}, ${l.goods}, ${l.weight} tonnes</div><div class=${t.late ? 'late' : 'ok'}>${t.text}</div></div>
-    <div class="strip good"><span>Revenue</span><span>${cedis(l.revenue)}</span></div><div class="strip bad"><span>Spent so far</span><span>${cedis(total(expensesFor(costs, l.ref)))}</span></div><div class="strip blue"><span>Left</span><span>${cedis(profitOf(l, costs))}</span></div>
+    <div class="strip good"><span>Revenue</span><span>${cedis(l.revenue)}</span></div><div class="strip bad"><span>Spent so far</span><span>${cedis(costOf(expensesFor(costs, l.ref)))}</span></div><div class="strip blue"><span>Left</span><span>${cedis(profitOf(l, costs))}</span></div>
     ${road.length > 1 && html`<div><div class="muted small">Also on the road</div>${road.slice(1).map((o) => html`<div key=${o.ref} class="ends"><a class="link" href=${'#/history/' + o.ref}>${o.ref}, ${o.from} to ${o.to}</a><span class=${'small ' + (tripText(o).late ? 'late' : 'ok')}>${tripText(o).text}</span></div>`)}</div>`}</section>`;
 }
 
@@ -41,7 +41,7 @@ export function Dashboard({ loads, costs, debts, view, setView, onPay }) {
   const full = f.balance >= FUND_TARGET;
   const budget = TRUCK_BUDGETS[0];
   const truck = secondTruck(loads, costs, debts, budget);
-  const fundNote = [t.putIn > 0 && cedis(t.putIn) + ' of the profit went into the emergency fund.', t.paidByFund > 0 && 'The fund paid ' + cedis(t.paidByFund) + ' of the expenses.'].filter(Boolean).join(' ');
+  const fundNote = t.putIn > 0 ? cedis(t.putIn) + ' of the net profit went into the emergency fund.' : '';
   return html`${head}
     <div class="stats"><${Stat} label="Total revenue" value=${cedis(t.revenue)} icon="up" tone="good" /><${Stat} label="Total expenses" value=${cedis(t.spent)} icon="down" tone="bad" />
       <${Stat} label="Net profit" value=${cedis(t.profit)} icon="cedi" tone=${t.profit < 0 ? 'bad' : 'good'} /><${Stat} label="Profit margin" value=${t.margin === null ? '0%' : t.margin.toFixed(1) + '%'} icon="pct" tone="amber" />

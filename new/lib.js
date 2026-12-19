@@ -124,7 +124,10 @@ export const toExpenseForm = (x) => ({
 
 export const expensesFor = (expenses, id) => expenses.filter((x) => x.load === id);
 export const total = (expenses) => round2(expenses.reduce((t, x) => t + x.amount, 0));
-export const profitOf = (load, expenses) => round2(load.revenue - total(expensesFor(expenses, load.ref)));
+// What came out of the trips' own money. Anything the emergency fund paid only lowers the fund:
+// that money already left the profit when it was set aside, so it must never be taken off twice.
+export const costOf = (expenses) => total(expenses.filter((x) => !x.fromFund));
+export const profitOf = (load, expenses) => round2(load.revenue - costOf(expensesFor(expenses, load.ref)));
 
 // ---------- Emergency fund
 // Worked out from the trips every time, never stored, so it cannot drift from them.
@@ -209,22 +212,17 @@ export const tripDay = (l) => (l.status === 'done' ? l.finishedOn : l.loadedOn);
 export function totals(loads, expenses, from = '', to = '', picks = []) {
   const inside = (day) => (!from || day >= from) && (!to || day <= to);
   const trips = loads.filter((l) => (picks.length ? picks.includes(l.ref) : l.status === 'done') && inside(tripDay(l)))
-    .map((l) => { const spent = total(expensesFor(expenses, l.ref)); return { ...l, spent, profit: round2(l.revenue - spent), late: tripText(l).late }; })
+    .map((l) => { const spent = costOf(expensesFor(expenses, l.ref)); return { ...l, spent, profit: round2(l.revenue - spent), late: tripText(l).late }; })
     .sort((a, b) => (tripDay(a) < tripDay(b) ? 1 : tripDay(a) > tripDay(b) ? -1 : a.ref < b.ref ? 1 : -1));
-  const general = picks.length ? [] : expenses.filter((x) => x.load === GENERAL && inside(x.spentOn));
+  const general = picks.length ? [] : expenses.filter((x) => x.load === GENERAL && !x.fromFund && inside(x.spentOn));
   const sum = (list, k) => round2(list.reduce((t, x) => t + x[k], 0));
   const revenue = sum(trips, 'revenue');
   const generalCost = total(general);
   const spent = round2(sum(trips, 'spent') + generalCost);
   const profit = round2(revenue - spent);
-  // What these trips put into the emergency fund, less any of these costs the fund paid for.
-  // Those costs already lowered the profit, but the money came from the fund and not from the trips.
   const refs = new Set(trips.map((l) => l.ref));
-  const generalIds = new Set(general);
-  const log = fund(loads, expenses).log;
-  const putIn = round2(log.reduce((t, e) => t + (!e.spend && refs.has(e.ref) ? e.change : 0), 0));
-  const paidByFund = round2(log.reduce((t, e) => t + (e.spend && (refs.has(e.ref) || generalIds.has(e.spend)) ? e.spend.amount : 0), 0));
-  return { trips, general, generalCost, revenue, spent, profit, putIn, paidByFund, after: round2(profit - putIn + paidByFund), margin: revenue ? (revenue - spent) / revenue * 100 : null, done: trips.filter((l) => l.status === 'done').length, late: trips.filter((l) => l.status === 'done' && l.late).length };
+  const putIn = round2(fund(loads, expenses).log.reduce((t, e) => t + (!e.spend && refs.has(e.ref) ? e.change : 0), 0));
+  return { trips, general, generalCost, revenue, spent, profit, putIn, after: round2(profit - putIn), margin: revenue ? (revenue - spent) / revenue * 100 : null, done: trips.filter((l) => l.status === 'done').length, late: trips.filter((l) => l.status === 'done' && l.late).length };
 }
 
 // Every month from the first to the last with money in it, quiet months included, newest 12 at most

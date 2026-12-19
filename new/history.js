@@ -3,7 +3,7 @@ import * as data from './data.js';
 import { Field, newestFirst } from './ui.js';
 import { LoadForm } from './loadform.js';
 import { Cost, Receipt } from './payments.js';
-import { toForm, checkTrip, tripText, findTrips, expensesFor, total, profitOf, cedis, niceDate } from './lib.js';
+import { toForm, checkTrip, tripText, findTrips, expensesFor, costOf, profitOf, cedis, niceDate } from './lib.js';
 
 const amount = (v) => cedis(v).replace('GHS ', '');
 
@@ -27,7 +27,7 @@ function Trips({ loads, costs, find, setFind }) {
               <td class="goods">${l.goods}, ${l.weight} t<div class="muted small">${l.driver}</div></td>
               <td class="day" data-label="Loaded">${niceDate(l.loadedOn)}</td>
               <td class="n" data-label="Revenue">${amount(l.revenue)}</td>
-              <td class="n" data-label="Expenses">${amount(total(expensesFor(costs, l.ref)))}</td>
+              <td class="n" data-label="Expenses">${amount(costOf(expensesFor(costs, l.ref)))}</td>
               <td class=${'n profit' + (profit < 0 ? ' late' : '')} data-label=${l.status === 'done' ? 'Profit' : 'Left so far'}><strong>${amount(profit)}</strong>${l.status !== 'done' && html`<div class="muted small sofar">so far</div>`}</td></tr>`;
           })}</tbody></table>
           <p class="muted small">All amounts in cedis. Profit on an open trip changes until you close it.</p>`}
@@ -64,7 +64,7 @@ function Trip({ load, loads, costs, onPay }) {
     <div class="head"><div><h1>${load.ref}, ${load.from} to ${load.to}</h1><div class=${t.late ? 'late' : 'ok'}>${t.text}</div></div></div>
     <div role="status">${note && html`<p class=${note.ok ? 'done' : 'alert'}>${note.text}</p>`}</div>
     <section class="card balance"><div class=${'big' + (profit < 0 ? ' minus' : '')}><div class="muted">${done ? 'Profit' : 'Left so far'}</div><div>${cedis(profit)}</div></div>
-      <div><div class="muted">Revenue</div><div class="num">${cedis(load.revenue)}</div></div><div><div class="muted">Expenses</div><div class="num">${cedis(total(its))}</div></div>
+      <div><div class="muted">Revenue</div><div class="num">${cedis(load.revenue)}</div></div><div><div class="muted">Expenses</div><div class="num">${cedis(costOf(its))}</div></div>
       ${load.revenue > 0 && html`<div><div class="muted">Margin</div><div class="num">${Math.round(profit / load.revenue * 100)}%</div></div>`}</section>
     ${form ? html`<${LoadForm} form=${form} setForm=${(f) => { setNote(null); setForm(f); }} errors=${errors} loads=${loads} busy=${busy} editing=${load.ref} onSave=${save} onCancel=${() => { setForm(null); setErrors({}); setNote(null); }} />`
       : html`<section class="card"><div class="head"><h2>Trip details</h2>${data.canEdit() && html`<button type="button" class="btn line" onClick=${() => { setNote(null); setErrors({}); setForm({ ...toForm(load), ...(done ? { finishedOn: load.finishedOn } : {}) }); }}>Edit details</button>`}</div>
