@@ -4,7 +4,7 @@ import { Field, newestFirst } from './ui.js';
 import { prepareReceipt } from './photo.js';
 import {
   GENERAL, CATEGORIES, blankExpense, checkExpense, toExpenseForm, expensesFor, costOf, profitOf, fund,
-  sameExpense, cedis, niceDate, progress, today, toNumber, round2, daysBetween,
+  sameExpense, checkDistance, knownDistance, cedis, niceDate, progress, today, toNumber, round2, daysBetween,
 } from './lib.js';
 
 export function Receipt({ receipt, onClose }) {
@@ -34,6 +34,8 @@ export function ExpenseForm({ fund: own, summary, children, form, setForm, photo
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const cfa = form.currency === 'CFA';
   const worth = cfa && toNumber(form.paid) && toNumber(form.rate) ? 'Equals ' + cedis(round2(toNumber(form.paid) * toNumber(form.rate) / 1000)) : '';
+  const cost = (toNumber(form.paid) || 0) * (cfa ? (toNumber(form.rate) || 0) / 1000 : 1);
+  const each = cost && toNumber(form.litres) ? cedis(round2(cost / toNumber(form.litres))) + ' a litre' : '';
   const input = (k, props) => html`<input id=${'e-' + k} value=${form[k]} onInput=${set(k)} autocomplete="off" aria-invalid=${errors[k] ? 'true' : 'false'} aria-describedby=${errors[k] ? 'e-' + k + '-err' : undefined} ...${props} />`;
   const choose = async (e) => {
     const f = e.target.files[0];
@@ -54,6 +56,7 @@ export function ExpenseForm({ fund: own, summary, children, form, setForm, photo
       ${cfa && html`<${Field} id="e-rate" label="Cedis for 1,000 CFA" error=${errors.rate}>${input('rate', { inputmode: 'decimal' })}<//>`}
       <${Field} id="e-spentOn" label="Date" error=${errors.spentOn}>${input('spentOn', { type: 'date' })}<//>
     </div>
+    ${form.category === 'Fuel' && html`<${Field} id="e-litres" label="Litres (optional)" error=${errors.litres} hint=${each || 'Add the litres to see how much fuel the truck uses.'}>${input('litres', { inputmode: 'decimal' })}<//>`}
     <${Field} id="e-note" label=${form.category === 'Other' ? 'What was it?' : own ? 'Details (optional)' : 'Note (optional)'} error=${errors.note}>${input('note', { placeholder: own ? 'Gearbox maintenance' : form.category === 'Fuel' ? 'Tema to Kumasi' : form.category === 'Road expenses' ? 'Cash given to the driver' : '' })}<//>
     <div class="field"><div class="file"><input id="e-file" type="file" accept="image/*,application/pdf" onChange=${choose} disabled=${reading || busy} /><label for="e-file">${reading ? 'Reading the file' : named ? 'Change receipt' : 'Add receipt photo'}</label>
       ${named && html`<span class="muted small">${named}</span><button type="button" class="link" onClick=${() => { setPhoto(null); if (!photo && kept) dropKept(); }}>Remove</button>`}</div>
@@ -71,7 +74,7 @@ export function Cost({ x, locked, onEdit, onRemove, onReceipt }) {
   const [busy, setBusy] = useState(false);
   const remove = async () => { setBusy(true); if (!(await onRemove())) { setBusy(false); setSure(false); } };
   const about = x.category + ', ' + cedis(x.amount);
-  return html`<div class="cost"><div class="what"><strong>${x.category}</strong><div class="muted small">${[niceDate(x.spentOn), x.note, x.currency === 'CFA' ? x.paid.toLocaleString('en-GB') + ' CFA at ' + x.rate : '', x.fromFund ? 'paid by the emergency fund, not taken off your profit' : ''].filter(Boolean).join(', ')}</div></div>
+  return html`<div class="cost"><div class="what"><strong>${x.category}</strong><div class="muted small">${[niceDate(x.spentOn), x.litres ? x.litres.toLocaleString('en-GB') + ' litres at ' + cedis(round2(x.amount / x.litres)) : '', x.note, x.currency === 'CFA' ? x.paid.toLocaleString('en-GB') + ' CFA at ' + x.rate : '', x.fromFund ? 'paid by the emergency fund, not taken off your profit' : ''].filter(Boolean).join(', ')}</div></div>
     <strong>${cedis(x.amount)}</strong>
     ${(x.receipt || !locked) && html`<div class="acts">${sure
       ? html`<span>Delete this expense?</span><button type="button" class="btn danger" disabled=${busy} onClick=${remove}>Delete</button><button type="button" class="btn line" disabled=${busy} onClick=${() => setSure(false)}>Keep</button>`
@@ -80,7 +83,10 @@ export function Cost({ x, locked, onEdit, onRemove, onReceipt }) {
   </div>`;
 }
 
-function CloseTrip({ load, its, busy, onClose }) {
+function CloseTrip({ load, loads, its, busy, onClose }) {
+  const [km, setKm] = useState(load.distance ? String(load.distance) : '');
+  const [kmError, setKmError] = useState('');
+  const before = km.trim() ? null : knownDistance(loads, load.from, load.to);
   const [asking, setAsking] = useState(false);
   const [day, setDay] = useState(load.lastFinishedOn || (today() < load.loadedOn ? load.loadedOn : today()));
   const [error, setError] = useState('');
@@ -90,12 +96,16 @@ function CloseTrip({ load, its, busy, onClose }) {
     if (day < load.loadedOn) return setError('The trip was loaded on ' + niceDate(load.loadedOn) + ', so it cannot finish before that.');
     if (day > today()) return setError('That day has not come yet.');
     setError('');
-    onClose(day);
+    const far = checkDistance(km);
+    setKmError(far.error || '');
+    if (far.error) return undefined;
+    return onClose(day, far.distance);
   };
   if (!asking) return html`<div class="close"><p class="muted">When the truck arrives and every cost is in, close the trip.</p><button type="button" class="btn" onClick=${() => setAsking(true)}>Mark trip as done</button></div>`;
   return html`<div class="close"><h2>Close ${load.ref}?</h2>
     ${missing.length > 0 && html`<p class="warn">You have not added ${missing.join(' or ')} for this trip. Add it first if there was any.</p>`}
     <${Field} id="c-day" label="Day the trip finished" error=${error}><input id="c-day" type="date" value=${day} onInput=${(e) => setDay(e.target.value)} /><//>
+    <${Field} id="c-km" label="Distance driven in km (optional)" error=${kmError} hint=${before ? html`Last time it was ${before} km. <button type="button" class="link small" onClick=${() => setKm(String(before))}>Use it</button>` : 'With the litres, this shows how much fuel the truck used.'}><input id="c-km" inputmode="decimal" autocomplete="off" value=${km} onInput=${(e) => { setKm(e.target.value); setKmError(""); }} /><//>
     <div class="row-btns"><button type="button" class="btn" disabled=${busy} onClick=${go}>${busy ? 'Closing' : 'Close trip'}</button><button type="button" class="btn line" disabled=${busy} onClick=${() => { setAsking(false); setError(''); }}>Not yet</button></div></div>`;
 }
 
@@ -152,9 +162,9 @@ export function Payments({ loads, costs, sel, setSel, draft, setDraft }) {
     if (!good) return;
     if (edit) leave(); else setDraft({ form: { ...blankExpense(), spentOn: expense.spentOn }, photo: null });
   };
-  const close = async (day) => {
+  const close = async (day, km) => {
     const late = daysBetween(load.loadedOn, day) + 1 - load.daysExpected;
-    if (await run(() => data.finishTrip(load.ref, day), load.ref + ' closed. Final profit ' + cedis(left) + (late > 0 ? ', ' + late + (late === 1 ? ' day late.' : ' days late.') : '.'))) { setSel(load.ref); leave(); toTop(); }
+    if (await run(() => data.finishTrip(load.ref, day, km), load.ref + ' closed. Final profit ' + cedis(left) + (late > 0 ? ', ' + late + (late === 1 ? ' day late.' : ' days late.') : '.'))) { setSel(load.ref); leave(); toTop(); }
   };
   const label = (l) => l.ref + ', ' + l.from + ' to ' + l.to;
 
@@ -178,7 +188,7 @@ export function Payments({ loads, costs, sel, setSel, draft, setDraft }) {
           onEdit=${() => { setEdit({ old: x, form: toExpenseForm(x), photo: null, keep: !!x.receipt }); setErrors({}); setNote(null); toTop(); }}
           onRemove=${async () => { const good = await run(() => data.removeExpense(x), x.category + ' ' + cedis(x.amount) + ' deleted.'); if (good && edit && edit.old.id === x.id) leave(); return good; }} />`)}</div>`
           : html`<p class="muted">No expenses yet.${locked ? '' : ' Add the first one as soon as money goes out.'}</p>`}
-        ${load && !locked && html`<${CloseTrip} key=${load.ref} load=${load} its=${its} busy=${busy} onClose=${close} />`}
+        ${load && !locked && html`<${CloseTrip} key=${load.ref + (load.distance || '')} load=${load} loads=${loads} its=${its} busy=${busy} onClose=${close} />`}
         ${closed && data.canEdit() && html`<div class="close"><p class="muted">This trip is closed. Reopen it if a cost was missed or wrong.</p><button type="button" class="btn line" disabled=${busy} onClick=${() => run(() => data.reopenTrip(load.ref), load.ref + ' is open again.')}>Reopen trip</button></div>`}
       </section>
     </div>

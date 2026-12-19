@@ -1,6 +1,6 @@
 import { html } from './preact.js';
 import { Field } from './ui.js';
-import { usedBefore, cedis, toNumber, round2 } from './lib.js';
+import { usedBefore, knownDistance, cedis, toNumber, round2 } from './lib.js';
 
 export function LoadForm({ form, setForm, errors, loads, busy, editing, onSave, onCancel }) {
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -8,6 +8,7 @@ export function LoadForm({ form, setForm, errors, loads, busy, editing, onSave, 
   const num = { inputmode: 'decimal' };
   const cfa = form.currency === 'CFA';
   const worth = cfa && toNumber(form.amount) && toNumber(form.rate) ? 'Equals ' + cedis(round2(toNumber(form.amount) * toNumber(form.rate) / 1000)) : '';
+  const before = form.distance.trim() ? null : knownDistance(loads, form.from, form.to);
   const places = [...new Set([...usedBefore(loads, 'from'), ...usedBefore(loads, 'to')])];
   const options = (id, list) => html`<datalist id=${id}>${list.map((v) => html`<option value=${v} key=${v} />`)}</datalist>`;
   return html`<form class=${'card' + (editing ? ' editing' : '')} onSubmit=${(e) => { e.preventDefault(); onSave(); }} novalidate>
@@ -23,6 +24,7 @@ export function LoadForm({ form, setForm, errors, loads, busy, editing, onSave, 
       <${Field} id="f-loadedOn" label="Loading date" error=${errors.loadedOn}>${input('loadedOn', { type: 'date' })}<//>
       ${form.finishedOn !== undefined && html`<${Field} id="f-finishedOn" label="Day the trip finished" error=${errors.finishedOn}>${input('finishedOn', { type: 'date' })}<//>`}
       <${Field} id="f-daysExpected" label="Days expected on the road" error=${errors.daysExpected}>${input('daysExpected', { inputmode: 'numeric' })}<//>
+      <${Field} id="f-distance" label="Distance in km (optional)" error=${errors.distance} hint=${before ? html`Last time it was ${before} km. <button type="button" class="link small" onClick=${() => setForm({ ...form, distance: String(before) })}>Use it</button>` : ''}>${input('distance', num)}<//>
       <${Field} id="f-driver" label="Driver" error=${errors.driver}>${input('driver', { list: 'drivers', placeholder: "Driver's name" })}<//>
       <${Field} id="f-truck" label="Truck" error=${errors.truck}>${input('truck', { list: 'trucks' })}<//>
     </div>

@@ -38,8 +38,15 @@ export const refNumber = (n) => 'OBS-' + String(n).padStart(3, '0');
 
 export const blankLoad = () => ({
   from: '', to: '', goods: '', weight: '', currency: 'GHS', amount: '', rate: '',
-  loadedOn: today(), daysExpected: '', driver: '', truck: 'TGA MAN',
+  loadedOn: today(), daysExpected: '', distance: '', driver: '', truck: 'TGA MAN',
 });
+
+// Optional: blank is fine, a wrong number is not
+export function checkDistance(text) {
+  if (!String(text ?? '').trim()) return { distance: null };
+  const distance = toNumber(text);
+  return distance && distance <= 10000 ? { distance } : { distance: null, error: 'Enter the kilometres as a number, or leave it blank.' };
+}
 
 // Turns what was typed into a clean record, or says what is wrong with each field
 export function checkLoad(f) {
@@ -71,6 +78,9 @@ export function checkLoad(f) {
   else if (f.loadedOn < '2020-01-01' || daysBetween(today(), f.loadedOn) > 90) errors.loadedOn = 'Check the year.';
   if (load.daysExpected && !Number.isInteger(load.daysExpected)) errors.daysExpected = 'Use whole days, like 5.';
   else if (load.daysExpected > 90) errors.daysExpected = 'That is over 90 days. Check the number.';
+  const far = checkDistance(f.distance);
+  load.distance = far.distance;
+  if (far.error) errors.distance = far.error;
   if (load.weight > 100) errors.weight = 'That is over 100 tonnes. Enter tonnes, not kilograms.';
   if (load.from && load.from.toLowerCase() === load.to.toLowerCase()) errors.to = 'This is the same place it is loading from.';
   if (f.currency === 'CFA') load.rate = amountOf('rate', 'Enter how many cedis you get for 1,000 CFA.');
@@ -81,7 +91,7 @@ export function checkLoad(f) {
 export const toForm = (l) => ({
   from: l.from, to: l.to, goods: l.goods, weight: String(l.weight), currency: l.currency,
   amount: String(l.amount), rate: l.rate == null ? '' : String(l.rate), loadedOn: l.loadedOn,
-  daysExpected: String(l.daysExpected), driver: l.driver, truck: l.truck,
+  daysExpected: String(l.daysExpected), distance: l.distance ? String(l.distance) : '', driver: l.driver, truck: l.truck,
 });
 
 // Names already used, most recent first, without repeats
@@ -100,7 +110,7 @@ export const GENERAL = 'general';
 export const CATEGORIES = ['Fuel', 'Driver pay', 'Road expenses', 'Tolls', 'Agent fee', 'Repairs', 'Tyres', 'Insurance', 'Other'];
 
 export const blankExpense = () => ({
-  category: 'Fuel', currency: 'GHS', paid: '', rate: '', spentOn: today(), note: '', fromFund: false,
+  category: 'Fuel', currency: 'GHS', paid: '', rate: '', litres: '', spentOn: today(), note: '', fromFund: false,
 });
 
 export function checkExpense(f, fundLeft = 0) {
@@ -116,16 +126,23 @@ export function checkExpense(f, fundLeft = 0) {
   const note = f.note.trim().replace(/\s+/g, ' ');
   if (f.category === 'Other' && !note) errors.note = 'Say what this was for.';
   const amount = round2((paid || 0) * (cfa ? (rate || 0) / 1000 : 1));
+  let litres = null;
+  if (f.category === 'Fuel' && String(f.litres ?? '').trim()) {
+    litres = toNumber(f.litres);
+    const each = litres ? amount / litres : 0;
+    if (!litres || litres > 3000) errors.litres = 'Enter the litres as a number, or leave it blank.';
+    else if (amount && (each < 2 || each > 100)) errors.litres = 'That works out at ' + cedis(round2(each)) + ' a litre. Check the amount and the litres.';
+  }
   if (f.fromFund && amount > fundLeft) errors.fromFund = 'The emergency fund only has ' + cedis(fundLeft) + '.';
   return {
-    expense: { category: f.category, currency: f.currency, paid, rate, amount, spentOn: f.spentOn, note, fromFund: !!f.fromFund },
+    expense: { category: f.category, currency: f.currency, paid, rate, amount, litres, spentOn: f.spentOn, note, fromFund: !!f.fromFund },
     errors, ok: !Object.keys(errors).length,
   };
 }
 
 export const toExpenseForm = (x) => ({
   category: x.category, currency: x.currency, paid: String(x.paid), rate: x.rate == null ? '' : String(x.rate),
-  spentOn: x.spentOn, note: x.note || '', fromFund: !!x.fromFund,
+  litres: x.litres ? String(x.litres) : '', spentOn: x.spentOn, note: x.note || '', fromFund: !!x.fromFund,
 });
 
 export const expensesFor = (expenses, id) => expenses.filter((x) => x.load === id);
@@ -294,12 +311,42 @@ const cell = (v) => {
 const csv = (rows) => '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
 
 export const tripsCsv = (loads, expenses) => csv([
-  ['Reference', 'From', 'To', 'Goods', 'Tonnes', 'Driver', 'Truck', 'Loaded', 'Days expected', 'Finished', 'Status', 'Revenue GHS', 'Expenses GHS', 'Profit GHS', 'Paid in', 'Amount paid', 'Cedis for 1,000 CFA'],
-  ...[...loads].sort((a, b) => a.ref.length - b.ref.length || (a.ref < b.ref ? -1 : 1)).map((l) => [l.ref, l.from, l.to, l.goods, l.weight, l.driver, l.truck, l.loadedOn, l.daysExpected, l.finishedOn, tripText(l).text,
+  ['Reference', 'From', 'To', 'Goods', 'Tonnes', 'Driver', 'Truck', 'Loaded', 'Days expected', 'Finished', 'Distance km', 'Fuel litres', 'Status', 'Revenue GHS', 'Expenses GHS', 'Profit GHS', 'Paid in', 'Amount paid', 'Cedis for 1,000 CFA'],
+  ...[...loads].sort((a, b) => a.ref.length - b.ref.length || (a.ref < b.ref ? -1 : 1)).map((l) => [l.ref, l.from, l.to, l.goods, l.weight, l.driver, l.truck, l.loadedOn, l.daysExpected, l.finishedOn, l.distance, fuelOf(l, expenses).litres || null, tripText(l).text,
     l.revenue, costOf(expensesFor(expenses, l.ref)), profitOf(l, expenses), l.currency, l.amount, l.rate]),
 ]);
 
 export const expensesCsv = (expenses) => csv([
-  ['Date', 'Load', 'Type', 'Note', 'Amount GHS', 'Paid by emergency fund', 'Paid in', 'Amount paid', 'Cedis for 1,000 CFA', 'Receipt'],
-  ...[...expenses].sort((a, b) => (a.spentOn < b.spentOn ? -1 : a.spentOn > b.spentOn ? 1 : 0)).map((x) => [x.spentOn, x.load === GENERAL ? 'General truck cost' : x.load, x.category, x.note, x.amount, x.fromFund ? 'Yes' : 'No', x.currency, x.paid, x.rate, x.receipt ? x.receipt.name : '']),
+  ['Date', 'Load', 'Type', 'Note', 'Litres', 'Amount GHS', 'Paid by emergency fund', 'Paid in', 'Amount paid', 'Cedis for 1,000 CFA', 'Receipt'],
+  ...[...expenses].sort((a, b) => (a.spentOn < b.spentOn ? -1 : a.spentOn > b.spentOn ? 1 : 0)).map((x) => [x.spentOn, x.load === GENERAL ? 'General truck cost' : x.load, x.category, x.note, x.litres, x.amount, x.fromFund ? 'Yes' : 'No', x.currency, x.paid, x.rate, x.receipt ? x.receipt.name : '']),
 ]);
+
+// ---------- Fuel use
+// Litres bought for a trip against the kilometres driven. Only worked out when every fuel cost
+// on the trip has its litres, otherwise the truck would look better than it is.
+
+export function fuelOf(load, expenses) {
+  const bought = expensesFor(expenses, load.ref).filter((x) => x.category === 'Fuel');
+  const litres = round2(bought.reduce((n, x) => n + (x.litres || 0), 0));
+  const cost = total(bought);
+  const complete = bought.length > 0 && bought.every((x) => x.litres > 0);
+  const km = load.distance || null;
+  return { count: bought.length, litres, cost, complete, km, per100: complete && km ? litres / km * 100 : null, costPerKm: bought.length && km ? cost / km : null };
+}
+
+export function fuelReport(trips, expenses) {
+  const all = trips.map((l) => ({ ...l, fuel: fuelOf(l, expenses) }));
+  const known = all.filter((l) => l.fuel.per100 !== null);
+  const litres = known.reduce((n, l) => n + l.fuel.litres, 0);
+  const km = known.reduce((n, l) => n + l.fuel.km, 0);
+  const cost = known.reduce((n, l) => n + l.fuel.cost, 0);
+  return { known, missing: all.length - known.length, litres: round2(litres), km, per100: km ? litres / km * 100 : null, price: litres ? cost / litres : null, costPerKm: km ? cost / km : null };
+}
+
+// The distance last used between two places, in either direction
+export function knownDistance(loads, from, to) {
+  const key = (a, b) => [a, b].map((s) => s.trim().toLowerCase()).sort().join('|');
+  if (!from.trim() || !to.trim()) return null;
+  const same = loads.filter((l) => l.distance && key(l.from, l.to) === key(from, to)).sort((a, b) => (a.loadedOn < b.loadedOn ? 1 : -1));
+  return same.length ? same[0].distance : null;
+}

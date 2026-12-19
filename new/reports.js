@@ -4,7 +4,7 @@ import { Gauge, MonthlyChart } from './charts.js';
 import { TripPicker } from './trippicker.js';
 import { Stats } from './dashboard.js';
 import { Backup } from './backup.js';
-import { GENERAL, TRUCK_BUDGETS, totals, monthly, secondTruck, byCategory, byDirection, findTrips, tripDay, total, round2, cedis } from './lib.js';
+import { GENERAL, TRUCK_BUDGETS, totals, monthly, secondTruck, byCategory, byDirection, fuelReport, findTrips, tripDay, total, round2, cedis } from './lib.js';
 
 export const blankReport = () => ({ q: '', from: '', to: '', picks: [] });
 const trips = (n) => n + (n === 1 ? ' trip' : ' trips');
@@ -50,6 +50,20 @@ function Delivery({ done, late }) {
 const Direction = ({ list }) => html`<section class="card"><h2>Profit by direction</h2><div class="list">${list.map((d) => html`<div key=${d.name} class="person"><div class="ends"><strong>${d.name}</strong><span class="muted">${trips(d.count)}</span></div>
     ${d.count ? html`<div><div class=${'fig' + (d.average < 0 ? ' late' : '')}>${cedis(Math.round(d.average))}</div><div class="muted small">average profit per trip, ${d.margin === null ? '0' : d.margin.toFixed(1)}% margin</div></div><div class="ends small"><span class="muted">Total profit</span><strong>${cedis(d.profit)}</strong></div>` : html`<p class="muted small">None yet.</p>`}</div>`)}</div></section>`;
 
+function Fuel({ f, average }) {
+  const [all, setAll] = useState(false);
+  const top = Math.max(1, ...f.known.map((l) => l.fuel.per100));
+  const gap = average && f.known.length > 1 ? (f.known[0].fuel.per100 - average) / average * 100 : null;
+  return html`<section class="card"><h2>Fuel use</h2>${!f.known.length ? html`<p class="muted">Add the litres to each fuel expense and the distance to the trip. Then you can see how much fuel the truck uses, and whether the pump work has helped.</p>`
+    : html`<div><div class="fig">${f.per100.toFixed(1)} litres</div><div class="muted">per 100 km, average of ${trips(f.known.length)}</div></div>
+      <div class="ends"><span>Fuel cost per km</span><strong>${cedis(round2(f.costPerKm))}</strong></div><div class="ends"><span>Average price per litre</span><strong>${cedis(round2(f.price))}</strong></div>
+      ${gap !== null && html`<p class=${Math.abs(gap) < 1 ? 'muted' : gap < 0 ? 'ok' : 'late'}>Latest trip, ${f.known[0].ref}, used ${Math.abs(gap) < 1 ? 'about the same as' : Math.abs(gap).toFixed(0) + '% ' + (gap < 0 ? 'less' : 'more') + ' fuel per km than'} the trips before it.</p>`}
+      <ul class="meters">${(all ? f.known : f.known.slice(0, 5)).map((l) => html`<li key=${l.ref}><div class="ends"><a class="link" href=${'#/history/' + l.ref}>${l.ref}, ${l.from} to ${l.to}</a><strong>${l.fuel.per100.toFixed(1)}</strong></div><div class="bar" aria-hidden="true"><div style=${{ width: l.fuel.per100 / top * 100 + '%' }}></div></div></li>`)}</ul>
+      ${f.known.length > 5 && html`<div><button type="button" class="link" onClick=${() => setAll(!all)}>${all ? 'Show less' : 'Show all ' + f.known.length}</button></div>`}
+      <p class="muted small">Newest first. Lower is better. This uses the fuel you bought, so fill the tank to the same level at the start and end of a trip for a fair figure.</p>`}
+    ${f.known.length > 0 && f.missing > 0 && html`<p class="muted small">${trips(f.missing)} left out because litres or distance are missing.</p>`}</section>`;
+}
+
 export function Reports({ loads, costs, debts, view, setView, budget, setBudget }) {
   if (!loads || !costs || !debts) return html`<div class="head"><h1>Reports</h1></div><p class="muted">Loading your reports</p>`;
   const { q, from, to } = view;
@@ -65,6 +79,8 @@ export function Reports({ loads, costs, debts, view, setView, budget, setBudget 
   const byFund = total(costs.filter((x) => x.fromFund && (refs.has(x.load) || (!only.length && x.load === GENERAL && inside(x.spentOn)))));
   const done = t.trips.filter((l) => l.status === 'done');
   const going = t.trips.filter((l) => l.status !== 'done').map((l) => l.ref);
+  const fuel = fuelReport(done, costs);
+  const earlier = fuelReport(fuel.known.slice(1), costs).per100;
   const filtered = q.trim() || from || to || picks.length;
   const set = (k) => (e) => setView({ ...view, [k]: e.target.value });
   return html`<div class="head"><h1>Reports</h1></div>
@@ -76,7 +92,7 @@ export function Reports({ loads, costs, debts, view, setView, budget, setBudget 
       ${t.generalCost > 0 && ' Includes ' + cedis(t.generalCost) + ' in general truck costs.'}${t.putIn > 0 && ' ' + cedis(t.putIn) + ' of the net profit went into the emergency fund.'}${!picks.length && q.trim() && !found.length && choices.length > 0 && ' ' + choices.map((l) => l.ref).join(' and ') + (choices.length === 1 ? ' matches but is' : ' match but are') + ' still on the road. Tick ' + (choices.length === 1 ? 'it' : 'them') + ' under Trips to see the numbers so far.'}${going.length > 0 && ' ' + going.join(' and ') + (going.length === 1 ? ' is' : ' are') + ' still on the road, so these numbers will change.'}</p></div>
     <${Stats} t=${t} />
     <div class="thirds"><${Truck} truck=${secondTruck(loads, costs, debts, budget)} budget=${budget} setBudget=${setBudget} /><${Breakdown} list=${byCategory(t, costs)} spent=${t.spent} byFund=${byFund} /><${ByTrip} list=${t.trips} /></div>
-    <div class="thirds"><${Delivery} done=${t.done} late=${t.late} /><${Direction} list=${byDirection(done)} /></div>
+    <div class="thirds"><${Fuel} f=${fuel} average=${earlier} /><${Delivery} done=${t.done} late=${t.late} /><${Direction} list=${byDirection(done)} /></div>
     <section class="card"><h2>Monthly revenue and expenses</h2><${MonthlyChart} key=${JSON.stringify(view)} data=${monthly(t)} /></section>
     <${Backup} loads=${loads} costs=${costs} debts=${debts} />`;
 }

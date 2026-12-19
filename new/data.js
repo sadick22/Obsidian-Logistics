@@ -112,9 +112,9 @@ export const removeShipment = (ref, itsExpenses) => runTransaction(db, async (t)
   t.delete(shipment(ref));
 });
 
-export const finishTrip = (ref, finishedOn) => runTransaction(db, async (t) => {
+export const finishTrip = (ref, finishedOn, distance) => runTransaction(db, async (t) => {
   await openLoad(t, ref);
-  t.update(shipment(ref), { status: 'done', finishedOn, ...stamp() });
+  t.update(shipment(ref), { status: 'done', finishedOn, distance, ...stamp() });
 });
 
 export const reopenTrip = (ref) => runTransaction(db, async (t) => {

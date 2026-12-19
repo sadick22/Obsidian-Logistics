@@ -3,7 +3,7 @@ import * as data from './data.js';
 import { Field, newestFirst } from './ui.js';
 import { LoadForm } from './loadform.js';
 import { Cost, Receipt } from './payments.js';
-import { toForm, checkTrip, tripText, findTrips, expensesFor, costOf, profitOf, cedis, niceDate } from './lib.js';
+import { toForm, checkTrip, tripText, findTrips, expensesFor, costOf, profitOf, fuelOf, round2, cedis, niceDate } from './lib.js';
 
 const amount = (v) => cedis(v).replace('GHS ', '');
 
@@ -55,9 +55,14 @@ function Trip({ load, loads, costs, onPay }) {
     setBusy(false);
     if (top.current) top.current.scrollIntoView({ block: 'start' });
   };
+  const fuel = fuelOf(load, costs);
   const facts = [
     ['Goods', load.goods + ', ' + load.weight + ' tonnes'], ['Driver', load.driver], ['Truck', load.truck],
     ['Loaded', niceDate(load.loadedOn)], ['Days expected', load.daysExpected], done && ['Finished', niceDate(load.finishedOn)],
+    load.distance && ['Distance', load.distance.toLocaleString('en-GB') + ' km'],
+    fuel.litres > 0 && ['Fuel', fuel.litres.toLocaleString('en-GB') + ' litres' + (fuel.complete ? '' : ', some missing')],
+    fuel.per100 !== null && ['Fuel use', fuel.per100.toFixed(1) + ' litres per 100 km'],
+    fuel.costPerKm !== null && ['Fuel cost', cedis(round2(fuel.costPerKm)) + ' per km'],
     load.currency === 'CFA' && ['Paid in CFA', load.amount.toLocaleString('en-GB') + ' at ' + load.rate],
   ].filter(Boolean);
   return html`<div ref=${top}><a class="link back" href="#/history">Back to all trips</a></div>
