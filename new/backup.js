@@ -1,17 +1,9 @@
 import { html, useState } from './preact.js';
 import * as data from './data.js';
+import { save } from './pdfbutton.js';
 import { tripsCsv, expensesCsv, today } from './lib.js';
 
-function download(name, type, text) {
-  const url = URL.createObjectURL(new Blob([text], { type }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = name;
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-}
+const download = (name, type, text) => save(name, new Blob([text], { type }));
 
 const base64 = async (blob) => {
   const bytes = new Uint8Array(await blob.arrayBuffer());

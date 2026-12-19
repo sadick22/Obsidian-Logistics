@@ -291,3 +291,8 @@ i.exp,.bars .exp{background:#e0655d}
 .renewal{border-left:3px solid #55b484}
 .renewal.soon{border-left-color:#efbf62;color:var(--text)}
 .renewal.expired{border-left-color:#e0655d}
+
+/* PDF reports */
+.pdfrow{display:flex;flex-wrap:wrap;gap:6px 24px;align-items:flex-start}
+.pdfbtn [role=status]:empty{display:none}
+.pdfbtn [role=status]{padding-top:6px}

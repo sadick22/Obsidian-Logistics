@@ -3,6 +3,8 @@ import * as data from './data.js';
 import { Field, newestFirst } from './ui.js';
 import { LoadForm } from './loadform.js';
 import { Cost, Receipt } from './payments.js';
+import { PdfButton } from './pdfbutton.js';
+import { tripPdf, fileName } from './pdf.js';
 import { toForm, checkTrip, tripText, findTrips, expensesFor, costOf, profitOf, fuelOf, round2, cedis, niceDate } from './lib.js';
 
 const amount = (v) => cedis(v).replace('GHS ', '');
@@ -40,6 +42,7 @@ function Trip({ load, loads, costs, onPay }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [withReceipts, setWithReceipts] = useState(false);
   const top = useRef(null);
   const done = load.status === 'done';
   const its = expensesFor(costs, load.ref).sort((a, b) => (a.spentOn < b.spentOn ? 1 : a.spentOn > b.spentOn ? -1 : 0));
@@ -56,6 +59,19 @@ function Trip({ load, loads, costs, onPay }) {
     if (top.current) top.current.scrollIntoView({ block: 'start' });
   };
   const fuel = fuelOf(load, costs);
+  const photos = its.filter((x) => x.receipt && x.receipt.type === 'image/jpeg').reverse();
+  const papers = its.filter((x) => x.receipt && x.receipt.type !== 'image/jpeg').length;
+  const pdf = async (say) => {
+    const got = [];
+    if (withReceipts) {
+      for (const [i, x] of photos.entries()) {
+        say('Adding receipt ' + (i + 1) + ' of ' + photos.length);
+        got.push({ expense: x, ...(await data.getReceipt(x.receipt.id)) });
+      }
+    }
+    say('Making the PDF');
+    return { name: fileName(load.ref + ' ' + load.from + ' to ' + load.to), blob: await tripPdf(load, loads, costs, got), note: withReceipts && papers ? 'Receipts saved as PDFs are not inside it.' : '' };
+  };
   const facts = [
     ['Goods', load.goods + ', ' + load.weight + ' tonnes'], ['Driver', load.driver], ['Truck', load.truck],
     ['Loaded', niceDate(load.loadedOn)], ['Days expected', load.daysExpected], done && ['Finished', niceDate(load.finishedOn)],
@@ -67,6 +83,8 @@ function Trip({ load, loads, costs, onPay }) {
   ].filter(Boolean);
   return html`<div ref=${top}><a class="link back" href="#/history">Back to all trips</a></div>
     <div class="head"><div><h1>${load.ref}, ${load.from} to ${load.to}</h1><div class=${t.late ? 'late' : 'ok'}>${t.text}</div></div></div>
+    <div class="pdfrow"><${PdfButton} label="Download PDF" make=${pdf} stamp=${JSON.stringify([load, its, withReceipts])} />
+      ${photos.length > 0 && html`<label class="tick"><input type="checkbox" checked=${withReceipts} onChange=${(e) => setWithReceipts(e.target.checked)} />Include ${photos.length === 1 ? 'the receipt photo' : 'the ' + photos.length + ' receipt photos'}</label>`}</div>
     <div role="status">${note && html`<p class=${note.ok ? 'done' : 'alert'}>${note.text}</p>`}</div>
     <section class="card balance"><div class=${'big' + (profit < 0 ? ' minus' : '')}><div class="muted">${done ? 'Profit' : 'Left so far'}</div><div>${cedis(profit)}</div></div>
       <div><div class="muted">Revenue</div><div class="num">${cedis(load.revenue)}</div></div><div><div class="muted">Expenses</div><div class="num">${cedis(costOf(its))}</div></div>

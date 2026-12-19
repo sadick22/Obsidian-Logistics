@@ -4,7 +4,9 @@ import { Gauge, MonthlyChart } from './charts.js';
 import { TripPicker } from './trippicker.js';
 import { Stats } from './dashboard.js';
 import { Backup } from './backup.js';
-import { GENERAL, TRUCK_BUDGETS, totals, monthly, secondTruck, byCategory, byDirection, fuelReport, findTrips, tripDay, total, round2, cedis } from './lib.js';
+import { PdfButton } from './pdfbutton.js';
+import { reportPdf, fileName } from './pdf.js';
+import { GENERAL, TRUCK_BUDGETS, totals, monthly, secondTruck, byCategory, byDirection, fuelReport, findTrips, tripDay, total, round2, cedis, niceDate, today } from './lib.js';
 
 export const blankReport = () => ({ q: '', from: '', to: '', picks: [] });
 const trips = (n) => n + (n === 1 ? ' trip' : ' trips');
@@ -82,8 +84,10 @@ export function Reports({ renewals, loads, costs, debts, view, setView, budget, 
   const fuel = fuelReport(done, costs);
   const earlier = fuelReport(fuel.known.slice(1), costs).per100;
   const filtered = q.trim() || from || to || picks.length;
+  const period = [from && to ? niceDate(from) + ' to ' + niceDate(to) : from ? 'From ' + niceDate(from) : to ? 'Up to ' + niceDate(to) : 'All time', q.trim() && 'search: ' + q.trim(), picks.length > 0 && (picks.length > 4 ? picks.length + ' chosen trips' : picks.join(', '))].filter(Boolean).join(', ');
+  const pdf = async () => ({ name: fileName('report ' + period + ' made ' + today()), blob: await reportPdf(t, costs, loads, period, byFund) });
   const set = (k) => (e) => setView({ ...view, [k]: e.target.value });
-  return html`<div class="head"><h1>Reports</h1></div>
+  return html`<div class="head"><h1>Reports</h1>${!wrong && html`<${PdfButton} label="Download PDF" make=${pdf} stamp=${JSON.stringify([t, period])} />`}</div>
     <section class="rfilters" aria-label="Filters"><${Field} id="r-q" label="Reference, place or goods"><input id="r-q" type="search" value=${q} onInput=${set('q')} placeholder="OBS-001 or Kulungugu" autocomplete="off" /><//>
       <div class="field"><span>Trips</span><${TripPicker} trips=${choices} picks=${picks} setPicks=${(next) => setView({ ...view, picks: next })} /></div>
       <${Field} id="r-from" label="From"><input id="r-from" type="date" value=${from} onInput=${set('from')} /><//>
