@@ -278,3 +278,16 @@ i.exp,.bars .exp{background:#e0655d}
 @media (max-width:480px){.rfilters>:nth-child(-n+2){grid-column:1/-1}}
 @media (max-width:480px){.plot{gap:3px}.card{padding:18px 14px}}
 .hint .link{min-height:24px}
+
+/* Renewals */
+.soon{color:#efbf62}
+.due{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 20px;background:#382c16;color:#f3d18b;border-radius:10px;padding:12px 16px}
+.due.bad{background:#3a1d20;color:#ffc0bb}
+.due>div{flex:1 1 260px;min-width:0}
+.due .link,.warn .link{color:inherit;min-height:24px}
+.count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#b3372f;color:#fff;font-size:13px;font-weight:600}
+.nav .count{margin-left:auto}
+.tabs .count{min-width:18px;height:18px;padding:0 4px;margin-left:4px;font-size:12px}
+.renewal{border-left:3px solid #55b484}
+.renewal.soon{border-left-color:#efbf62;color:var(--text)}
+.renewal.expired{border-left-color:#e0655d}

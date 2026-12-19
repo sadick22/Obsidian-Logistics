@@ -7,7 +7,7 @@ import {
   sameExpense, checkDistance, knownDistance, cedis, niceDate, progress, today, toNumber, round2, daysBetween,
 } from './lib.js';
 
-export function Receipt({ receipt, onClose }) {
+export function Receipt({ receipt, title = 'Receipt', onClose }) {
   const box = useRef(null);
   const [got, setGot] = useState(null);
   const [error, setError] = useState('');
@@ -16,14 +16,14 @@ export function Receipt({ receipt, onClose }) {
     let here = true;
     box.current.showModal();
     data.getReceipt(receipt.id).then((f) => { if (here) { url = URL.createObjectURL(f.blob); setGot({ ...f, url }); } })
-      .catch((e) => { console.error(e); if (here) setError('Could not open this receipt. Check your connection and try again.'); });
+      .catch((e) => { console.error(e); if (here) setError('Could not open this. Check your connection and try again.'); });
     return () => { here = false; if (url) URL.revokeObjectURL(url); };
   }, []);
-  return html`<dialog ref=${box} onClose=${onClose} aria-label="Receipt">
-    <div class="head"><h2>Receipt</h2><button type="button" class="btn line" onClick=${() => box.current.close()}>Close</button></div>
-    ${error ? html`<p class="alert" role="alert">${error}</p>` : !got ? html`<p class="muted">Opening the receipt</p>`
+  return html`<dialog ref=${box} onClose=${onClose} aria-label=${title}>
+    <div class="head"><h2>${title}</h2><button type="button" class="btn line" onClick=${() => box.current.close()}>Close</button></div>
+    ${error ? html`<p class="alert" role="alert">${error}</p>` : !got ? html`<p class="muted">Opening it</p>`
       : got.type === 'application/pdf' ? html`<p><a class="link" href=${got.url} target="_blank" rel="noopener">Open ${got.name}</a></p>`
-      : html`<img src=${got.url} alt=${'Receipt ' + got.name} />`}
+      : html`<img src=${got.url} alt=${title + ' ' + got.name} />`}
   </dialog>`;
 }
 

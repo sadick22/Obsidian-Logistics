@@ -20,6 +20,8 @@ const expenses = collection(db, 'v2', 'data', 'expenses');
 const expense = (id) => doc(db, 'v2', 'data', 'expenses', id);
 const file = (id) => doc(db, 'v2', 'data', 'files', id);
 const debts = collection(db, 'v2', 'data', 'debts');
+const renewals = collection(db, 'v2', 'data', 'renewals');
+const renewal = (id) => doc(db, 'v2', 'data', 'renewals', id);
 const debt = (id) => doc(db, 'v2', 'data', 'debts', id);
 
 // Only this account can change anything. The Firestore rules enforce it; this only decides which buttons show.
@@ -147,6 +149,39 @@ export const removeExpense = (x) => runTransaction(db, async (t) => {
   await openLoad(t, x.load);
   t.delete(expense(x.id));
   if (x.receipt) t.delete(file(x.receipt.id));
+});
+
+export function watchRenewals(cb, onError) {
+  return onSnapshot(renewals, (snap) => cb(snap.docs.map((d) => ({ ...d.data(), id: d.id }))), onError);
+}
+
+const newFile = (t, photo, owner) => {
+  const id = doc(collection(db, 'v2', 'data', 'files')).id;
+  t.set(file(id), { bytes: Bytes.fromUint8Array(photo.bytes), type: photo.type, name: photo.name, ...owner, createdAt: serverTimestamp(), createdBy: who() });
+  return { id, type: photo.type, name: photo.name };
+};
+
+export const addRenewal = (values, photo) => runTransaction(db, async (t) => {
+  const id = doc(renewals).id;
+  const paper = photo ? newFile(t, photo, { renewal: id }) : null;
+  t.set(renewal(id), { ...values, paper, past: [], createdAt: serverTimestamp(), createdBy: who(), ...stamp() });
+});
+
+// renewedOn is set when this is a renewal: the old expiry date is then kept in its history
+export const saveRenewal = (id, values, photo, keep, renewedOn) => runTransaction(db, async (t) => {
+  const snap = await t.get(renewal(id));
+  if (!snap.exists()) stop('gone');
+  const now = snap.data();
+  const paper = photo ? newFile(t, photo, { renewal: id }) : keep ? now.paper : null;
+  if (now.paper && (!paper || paper.id !== now.paper.id)) t.delete(file(now.paper.id));
+  t.update(renewal(id), { ...values, paper, past: renewedOn ? [...now.past, { expiresOn: now.expiresOn, renewedOn }] : now.past, ...stamp() });
+});
+
+export const removeRenewal = (id) => runTransaction(db, async (t) => {
+  const snap = await t.get(renewal(id));
+  if (!snap.exists()) return;
+  if (snap.data().paper) t.delete(file(snap.data().paper.id));
+  t.delete(renewal(id));
 });
 
 export function watchDebts(cb, onError) {

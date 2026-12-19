@@ -350,3 +350,54 @@ export function knownDistance(loads, from, to) {
   const same = loads.filter((l) => l.distance && key(l.from, l.to) === key(from, to)).sort((a, b) => (a.loadedOn < b.loadedOn ? 1 : -1));
   return same.length ? same[0].distance : null;
 }
+
+// ---------- Renewals
+
+export const LICENCE = "Driver's licence";
+export const RENEWALS = ['Insurance', 'Roadworthiness', LICENCE, 'Vehicle registration', 'Brown Card (insurance outside Ghana)', 'Permit', 'Other'];
+export const blankRenewal = () => ({ kind: 'Insurance', name: '', who: 'TGA MAN', expiresOn: '', remind: '30', note: '' });
+export const renewalName = (r) => (r.kind === 'Other' ? r.name : r.kind);
+const addDays = (day, n) => { const d = new Date(day + 'T12:00:00'); d.setDate(d.getDate() + n); return isoDay(d); };
+
+export function checkExpiry(day) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return 'Choose the expiry date.';
+  return day < '2020-01-01' || day > addDays(today(), 365 * 15) ? 'Check the year.' : '';
+}
+
+export function checkRenewal(f, others = []) {
+  const errors = {};
+  const tidy = (s) => s.trim().replace(/\s+/g, ' ');
+  const values = { kind: f.kind, name: f.kind === 'Other' ? tidy(f.name) : '', who: tidy(f.who), expiresOn: f.expiresOn, remind: Number(f.remind), note: tidy(f.note) };
+  if (f.kind === 'Other' && !values.name) errors.name = 'What needs renewing?';
+  if (!values.who) errors.who = f.kind === LICENCE ? "Enter the driver's name." : 'Which truck or person is it for?';
+  else if (others.some((o) => renewalName(o).toLowerCase() === renewalName(values).toLowerCase() && o.who.toLowerCase() === values.who.toLowerCase())) errors.who = 'This is already on the list. Press Mark as renewed on it to change the date.';
+  const bad = checkExpiry(f.expiresOn);
+  if (bad) errors.expiresOn = bad;
+  return { values, errors, ok: !Object.keys(errors).length };
+}
+
+// The expiry date itself still counts as valid
+export function renewalState(r, now = today()) {
+  const days = daysBetween(now, r.expiresOn);
+  const n = Math.abs(days) + (Math.abs(days) === 1 ? ' day' : ' days');
+  return { days, state: days < 0 ? 'expired' : days <= r.remind ? 'soon' : 'fine', text: days < 0 ? 'Expired ' + n + ' ago' : days === 0 ? 'Expires today' : 'Expires in ' + n };
+}
+
+export const dueRenewals = (list, now) => list.filter((r) => renewalState(r, now).state !== 'fine').sort((a, b) => (a.expiresOn < b.expiresOn ? -1 : 1));
+
+// Anything for this truck or driver that runs out before the trip is expected to end
+export function expiringOnTrip(list, f) {
+  const days = toNumber(f.daysExpected);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.loadedOn)) return [];
+  const end = addDays(f.loadedOn, (days && days <= 90 ? days : 1) - 1);
+  const names = [f.truck, f.driver].map((s) => s.trim().toLowerCase()).filter(Boolean);
+  return list.filter((r) => names.includes(r.who.toLowerCase()) && r.expiresOn < end);
+}
+
+// Opens Google Calendar with the reminder filled in. Nothing is saved until the person presses Save there.
+export function calendarLink(r) {
+  const start = [addDays(r.expiresOn, -r.remind), today()].sort()[1];
+  const plain = (d) => d.replace(/-/g, '');
+  return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('Renew ' + renewalName(r) + ', ' + r.who)
+    + '&dates=' + plain(start) + '/' + plain(addDays(start, 1)) + '&details=' + encodeURIComponent('Expires ' + niceDate(r.expiresOn) + '.');
+}

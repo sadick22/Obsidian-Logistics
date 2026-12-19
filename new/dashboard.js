@@ -3,6 +3,7 @@ import * as data from './data.js';
 import { newestFirst } from './ui.js';
 import { Gauge, MonthlyChart } from './charts.js';
 import { TripPicker } from './trippicker.js';
+import { DueNotes } from './renewals.js';
 import { FUND_TARGET, fund, totals, monthly, secondTruck, expensesFor, costOf, profitOf, tripText, tripDay, cedis, today } from './lib.js';
 
 const ICONS = {
@@ -31,7 +32,7 @@ function Road({ loads, costs, onPay }) {
     ${road.length > 1 && html`<div><div class="muted small">Also on the road</div>${road.slice(1).map((o) => html`<div key=${o.ref} class="ends"><a class="link" href=${'#/history/' + o.ref}>${o.ref}, ${o.from} to ${o.to}</a><span class=${'small ' + (tripText(o).late ? 'late' : 'ok')}>${tripText(o).text}</span></div>`)}</div>`}</section>`;
 }
 
-export function Dashboard({ loads, costs, debts, view, setView, budget, onPay }) {
+export function Dashboard({ renewals, loads, costs, debts, view, setView, budget, onPay }) {
   const { period } = view;
   const from = period === 'year' ? today().slice(0, 4) + '-01-01' : period === 'month' ? today().slice(0, 7) + '-01' : '';
   const choices = (loads || []).filter((l) => !from || tripDay(l) >= from).sort(newestFirst);
@@ -44,7 +45,7 @@ export function Dashboard({ loads, costs, debts, view, setView, budget, onPay })
   const full = f.balance >= FUND_TARGET;
   const truck = secondTruck(loads, costs, debts, budget);
   const fundNote = t.putIn > 0 ? cedis(t.putIn) + ' of the net profit went into the emergency fund.' : '';
-  return html`${head}
+  return html`${head}<${DueNotes} list=${renewals} />
     <${Stats} t=${t} />
     <p class="muted small">${picks.length ? html`Totals, trip summary and chart show ${picks.length === 1 ? picks[0] : picks.length + ' trips'} only.${going.length ? ' ' + going.join(' and ') + (going.length === 1 ? ' is' : ' are') + ' still on the road, so these numbers will change.' : ''} <button type="button" class="link" onClick=${() => setView({ ...view, picks: [] })}>Show all trips</button>` : html`${t.trips.length ? 'Finished trips only' : 'No finished trips ' + (period === 'all' ? 'yet' : period === 'year' ? 'this year' : 'this month')}${t.generalCost ? ', after ' + cedis(t.generalCost) + ' in general truck costs' : ''}. A load on the road is added when you close it.`}${fundNote && html`<br />${fundNote}`}</p>
     <div class="thirds"><${Road} loads=${loads} costs=${costs} onPay=${onPay} />

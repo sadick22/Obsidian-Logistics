@@ -5,10 +5,11 @@ import { LoadForm } from './loadform.js';
 import { History } from './history.js';
 import { Fund, blankUse } from './fund.js';
 import { Debts } from './debts.js';
+import { Renewals } from './renewals.js';
 import { Dashboard } from './dashboard.js';
 import { Reports, blankReport } from './reports.js';
 import { Payments } from './payments.js';
-import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, costOf, TRUCK_BUDGETS } from './lib.js';
+import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, costOf, dueRenewals, expiringOnTrip, renewalName, today, TRUCK_BUDGETS } from './lib.js';
 
 const PAGES = [
   ['dashboard', 'Dashboard', 'Dashboard', 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z'],
@@ -18,6 +19,7 @@ const PAGES = [
   ['reports', 'Reports', 'Reports', 'M5 20v-6M12 20V4M19 20V10'],
   ['fund', 'Emergency fund', 'Fund', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4'],
   ['debts', 'Money owed', 'Debts', 'M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'],
+  ['renewals', 'Renewals', 'Renewals', 'M3 5h18v16H3zM3 10h18M8 2v5M16 2v5M9 15l2 2 4-4'],
 ];
 const OUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9';
 
@@ -68,7 +70,7 @@ function Load({ l, costs, onEdit, onRemove, onPay }) {
   </div>`;
 }
 
-function Shipments({ loads, costs, draft, setDraft, onPay }) {
+function Shipments({ renewals, loads, costs, draft, setDraft, onPay }) {
   const [edit, setEdit] = useState(null); // { ref, form }
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
@@ -104,10 +106,12 @@ function Shipments({ loads, costs, draft, setDraft, onPay }) {
       return true;
     } catch (e) { setNote({ ok: false, text: data.problem(e) }); toTop(); return false; }
   };
+  const running = expiringOnTrip(renewals, form);
   const road = (loads || []).filter((l) => l.status === 'road').sort(newestFirst);
 
   return html`<div class="head" ref=${top}><h1>Shipments</h1></div>
     <div role="status">${note && html`<p class=${note.ok ? 'done' : 'alert'}>${note.text}</p>`}</div>
+    ${data.canEdit() && running.length > 0 && html`<p class="warn">${running.map((r) => renewalName(r) + ' for ' + r.who + ' ' + (r.expiresOn < today() ? 'expired' : 'expires') + ' on ' + niceDate(r.expiresOn)).join('. ')}. Renew before the truck leaves. <a class="link" href="#/renewals">See renewals</a></p>`}
     ${data.canEdit() && html`<${LoadForm} key=${edit ? edit.ref : 'new'} form=${form} setForm=${setForm} errors=${errors} loads=${loads || []} busy=${busy} editing=${edit && edit.ref} onSave=${save} onCancel=${() => { setEdit(null); setErrors({}); }} />`}
     <section class="card"><h2>On the road now</h2>
       ${!loads || !costs ? html`<p class="muted">Loading your shipments</p>`
@@ -129,6 +133,7 @@ function Shell({ user }) {
   const [loads, setLoads] = useState(null);
   const [costs, setCosts] = useState(null);
   const [debts, setDebts] = useState(null);
+  const [renewals, setRenewals] = useState(null);
   const [draft, setDraft] = useState(blankLoad);
   const [payDraft, setPayDraft] = useState(() => ({ form: blankExpense(), photo: null }));
   const [report, setReport] = useState(blankReport);
@@ -145,8 +150,10 @@ function Shell({ user }) {
     const stop = data.watchShipments(setLoads, fail);
     const stopCosts = data.watchExpenses(setCosts, fail);
     const stopDebts = data.watchDebts(setDebts, fail);
-    return () => { removeEventListener('hashchange', on); stop(); stopCosts(); stopDebts(); };
+    const stopRenewals = data.watchRenewals(setRenewals, fail);
+    return () => { removeEventListener('hashchange', on); stop(); stopCosts(); stopDebts(); stopRenewals(); };
   }, []);
+  const due = dueRenewals(renewals || []).length;
   const me = profileFor(user);
   const initials = me.name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   const current = PAGES.find((p) => p[0] === page);
@@ -157,21 +164,22 @@ function Shell({ user }) {
     <aside class="side">
       <div class="logo"><${Logo} /><div class="brand">OBSIDIAN<br />LOGISTICS CO.</div></div>
       <div class="me"><div class="avatar" aria-hidden="true">${initials}</div><div><strong>${me.name}</strong><div class="muted small">${me.role}</div></div></div>
-      <nav class="nav" aria-label="Pages">${PAGES.map(([id, name, , d]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}><${Icon} d=${d} />${name}</a>`)}</nav>
+      <nav class="nav" aria-label="Pages">${PAGES.map(([id, name, , d]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}><${Icon} d=${d} />${name}${id === 'renewals' && due > 0 && html`<span class="count" aria-label=${due + ' due'}>${due}</span>`}</a>`)}</nav>
       <button type="button" class="out" onClick=${data.signOut}><${Icon} d=${OUT} />Log out</button>
     </aside>
     <main class="main">
       <p class="test">Test version. Entries here will be cleared before you start with your real trips.</p>
       ${!data.canEdit() && html`<p class="view">You can view everything here. Only the owner can add or change entries.</p>`}
       ${lost && html`<p class="alert" role="alert">Could not load your data. Check your connection and refresh the page.</p>`}
-      ${page === 'dashboard' ? html`<${Dashboard} loads=${loads} costs=${costs} debts=${debts} view=${view} setView=${setView} budget=${budget} onPay=${pay} />`
-        : page === 'shipments' ? html`<${Shipments} loads=${loads} costs=${costs} draft=${draft} setDraft=${setDraft} onPay=${pay} />`
+      ${page === 'dashboard' ? html`<${Dashboard} renewals=${renewals || []} loads=${loads} costs=${costs} debts=${debts} view=${view} setView=${setView} budget=${budget} onPay=${pay} />`
+        : page === 'shipments' ? html`<${Shipments} renewals=${renewals || []} loads=${loads} costs=${costs} draft=${draft} setDraft=${setDraft} onPay=${pay} />`
         : page === 'payments' ? html`<${Payments} loads=${loads} costs=${costs} sel=${sel} setSel=${setSel} draft=${payDraft} setDraft=${setPayDraft} />`
         : page === 'history' ? html`<${History} key=${item} item=${item} loads=${loads} costs=${costs} find=${find} setFind=${setFind} onPay=${pay} />`
         : page === 'fund' ? html`<${Fund} loads=${loads} costs=${costs} draft=${fundDraft} setDraft=${setFundDraft} />`
-        : page === 'debts' ? html`<${Debts} debts=${debts} />` : html`<${Reports} loads=${loads} costs=${costs} debts=${debts} view=${report} setView=${setReport} budget=${budget} setBudget=${setBudget} />`}
+        : page === 'debts' ? html`<${Debts} debts=${debts} />`
+        : page === 'renewals' ? html`<${Renewals} list=${renewals} loads=${loads} />` : html`<${Reports} renewals=${renewals || []} loads=${loads} costs=${costs} debts=${debts} view=${report} setView=${setReport} budget=${budget} setBudget=${setBudget} />`}
     </main>
-    <nav class="tabs" aria-label="Pages">${PAGES.map(([id, , short]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}>${short}</a>`)}</nav>
+    <nav class="tabs" aria-label="Pages">${PAGES.map(([id, , short]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}>${short}${id === 'renewals' && due > 0 && html`<span class="count" aria-label=${due + ' due'}>${due}</span>`}</a>`)}</nav>
   </div>`;
 }
 
