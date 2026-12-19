@@ -89,3 +89,63 @@ export function usedBefore(loads, key) {
   });
   return [...seen.values()];
 }
+
+// ---------- Expenses
+
+export const GENERAL = 'general';
+export const CATEGORIES = ['Fuel', 'Driver pay', 'Tolls and road', 'Border and customs', 'Agent fee', 'Repairs', 'Tyres', 'Insurance', 'Other'];
+
+export const blankExpense = () => ({
+  category: 'Fuel', currency: 'GHS', paid: '', rate: '', spentOn: today(), note: '', fromFund: false,
+});
+
+export function checkExpense(f, fundLeft = 0) {
+  const errors = {};
+  const paid = toNumber(f.paid);
+  if (!paid) errors.paid = 'Enter the amount.';
+  const cfa = f.currency === 'CFA';
+  const rate = cfa ? toNumber(f.rate) : null;
+  if (cfa && !rate) errors.rate = 'Enter how many cedis you get for 1,000 CFA.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.spentOn)) errors.spentOn = 'Choose the date.';
+  const note = f.note.trim().replace(/\s+/g, ' ');
+  if (f.category === 'Other' && !note) errors.note = 'Say what this was for.';
+  const amount = round2((paid || 0) * (cfa ? (rate || 0) / 1000 : 1));
+  if (f.fromFund && amount > fundLeft) errors.fromFund = 'The emergency fund only has ' + cedis(fundLeft) + '.';
+  return {
+    expense: { category: f.category, currency: f.currency, paid, rate, amount, spentOn: f.spentOn, note, fromFund: !!f.fromFund },
+    errors, ok: !Object.keys(errors).length,
+  };
+}
+
+export const toExpenseForm = (x) => ({
+  category: x.category, currency: x.currency, paid: String(x.paid), rate: x.rate == null ? '' : String(x.rate),
+  spentOn: x.spentOn, note: x.note || '', fromFund: !!x.fromFund,
+});
+
+export const expensesFor = (expenses, id) => expenses.filter((x) => x.load === id);
+export const total = (expenses) => round2(expenses.reduce((t, x) => t + x.amount, 0));
+export const profitOf = (load, expenses) => round2(load.revenue - total(expensesFor(expenses, load.ref)));
+
+// ---------- Emergency fund
+// Worked out from the trips every time, never stored, so it cannot drift from them.
+export const FUND_TARGET = 15000;
+
+export function fund(loads, expenses) {
+  const known = new Set(loads.map((l) => l.ref));
+  const events = [
+    ...loads.filter((l) => l.status === 'done').map((l) => ({ day: l.finishedOn, order: 0, ref: l.ref, profit: profitOf(l, expenses) })),
+    ...expenses.filter((x) => x.fromFund && (x.load === GENERAL || known.has(x.load))).map((x) => ({ day: x.spentOn, order: 1, ref: x.load, spend: x })),
+  ].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.order - b.order || (a.ref < b.ref ? -1 : 1)));
+  let balance = 0;
+  const log = events.map((e) => {
+    if (e.spend) {
+      balance = round2(balance - e.spend.amount);
+      return { day: e.day, ref: e.ref, change: -e.spend.amount, spend: e.spend, balance };
+    }
+    const share = balance < FUND_TARGET ? 30 : 15;
+    const change = round2(Math.max(0, e.profit) * share / 100);
+    balance = round2(balance + change);
+    return { day: e.day, ref: e.ref, change, share, profit: e.profit, balance };
+  });
+  return { balance, log };
+}

@@ -4,9 +4,9 @@ import {
   getAuth, onAuthStateChanged, GoogleAuthProvider, signInWithPopup, signOut as fbSignOut,
 } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-auth.js';
 import {
-  getFirestore, doc, collection, getDoc, onSnapshot, runTransaction, updateDoc, deleteDoc, serverTimestamp,
+  getFirestore, doc, collection, getDoc, onSnapshot, runTransaction, serverTimestamp, Bytes,
 } from 'https://www.gstatic.com/firebasejs/12.10.0/firebase-firestore.js';
-import { refNumber } from './lib.js';
+import { refNumber, GENERAL } from './lib.js';
 
 const app = initializeApp({apiKey:"AIzaSyAr8tI19zSbBlhdfgcJLm8bDU98gqhZ9Fc",authDomain:"obsidian-logistics.firebaseapp.com",projectId:"obsidian-logistics",storageBucket:"obsidian-logistics.firebasestorage.app",messagingSenderId:"542831379880",appId:"1:542831379880:web:b06c096be4ac526f89099d"});
 const auth = getAuth(app);
@@ -16,6 +16,9 @@ const db = getFirestore(app);
 const counter = doc(db, 'v2', 'data', 'settings', 'counter');
 const shipments = collection(db, 'v2', 'data', 'shipments');
 const shipment = (ref) => doc(db, 'v2', 'data', 'shipments', ref);
+const expenses = collection(db, 'v2', 'data', 'expenses');
+const expense = (id) => doc(db, 'v2', 'data', 'expenses', id);
+const file = (id) => doc(db, 'v2', 'data', 'files', id);
 const who = () => (auth.currentUser && auth.currentUser.email) || '';
 
 export function watchUser(cb) {
@@ -76,11 +79,75 @@ export function addShipment(load) {
   });
 }
 
-export const saveShipment = (ref, load) => updateDoc(shipment(ref), { ...load, updatedAt: serverTimestamp(), updatedBy: who() });
-export const removeShipment = (ref) => deleteDoc(shipment(ref));
+// Every change below runs as a transaction: it needs a connection and either saves fully or not at all.
+const stop = (code) => { throw Object.assign(new Error(code), { code }); };
+const stamp = () => ({ updatedAt: serverTimestamp(), updatedBy: who() });
+
+async function openLoad(t, ref) {
+  if (ref === GENERAL) return;
+  const snap = await t.get(shipment(ref));
+  if (!snap.exists()) stop('gone');
+  if (snap.data().status !== 'road') stop('closed');
+}
+
+export const saveShipment = (ref, load) => runTransaction(db, async (t) => {
+  await openLoad(t, ref);
+  t.update(shipment(ref), { ...load, ...stamp() });
+});
+
+export const removeShipment = (ref, itsExpenses) => runTransaction(db, async (t) => {
+  await openLoad(t, ref);
+  itsExpenses.forEach((x) => { t.delete(expense(x.id)); if (x.receipt) t.delete(file(x.receipt.id)); });
+  t.delete(shipment(ref));
+});
+
+export const finishTrip = (ref, finishedOn) => runTransaction(db, async (t) => {
+  await openLoad(t, ref);
+  t.update(shipment(ref), { status: 'done', finishedOn, ...stamp() });
+});
+
+export const reopenTrip = (ref) => runTransaction(db, async (t) => {
+  if (!(await t.get(shipment(ref))).exists()) stop('gone');
+  t.update(shipment(ref), { status: 'road', finishedOn: null, ...stamp() });
+});
+
+export function watchExpenses(cb, onError) {
+  return onSnapshot(expenses, (snap) => cb(snap.docs.map((d) => ({ ...d.data(), id: d.id }))), onError);
+}
+
+// old: the expense being edited, or null. photo: a new receipt, or null. keep: keep the old receipt.
+export function saveExpense({ load, values, old, photo, keep }) {
+  const id = old ? old.id : doc(expenses).id;
+  const photoId = photo ? doc(collection(db, 'v2', 'data', 'files')).id : null;
+  return runTransaction(db, async (t) => {
+    await openLoad(t, load);
+    if (old && !(await t.get(expense(id))).exists()) stop('gone');
+    const had = (old && old.receipt) || null;
+    const receipt = photo ? { id: photoId, type: photo.type, name: photo.name } : keep ? had : null;
+    if (photo) t.set(file(photoId), { bytes: Bytes.fromUint8Array(photo.bytes), type: photo.type, name: photo.name, expense: id, createdAt: serverTimestamp(), createdBy: who() });
+    if (had && (!receipt || receipt.id !== had.id)) t.delete(file(had.id));
+    if (old) t.update(expense(id), { ...values, receipt, ...stamp() });
+    else t.set(expense(id), { ...values, load, receipt, createdAt: serverTimestamp(), createdBy: who(), ...stamp() });
+  });
+}
+
+export const removeExpense = (x) => runTransaction(db, async (t) => {
+  await openLoad(t, x.load);
+  t.delete(expense(x.id));
+  if (x.receipt) t.delete(file(x.receipt.id));
+});
+
+export async function getReceipt(id) {
+  const snap = await getDoc(file(id));
+  if (!snap.exists()) stop('gone');
+  const f = snap.data();
+  return { blob: new Blob([f.bytes.toUint8Array()], { type: f.type }), type: f.type, name: f.name };
+}
 
 export function problem(e) {
   console.error(e);
   if (e && e.code === 'permission-denied') return 'Your account is not allowed to change this. Sign out and sign in again.';
+  if (e && e.code === 'closed') return 'This trip is already closed. Reopen it in Payments to change it.';
+  if (e && e.code === 'gone') return 'Someone has already deleted this.';
   return 'That was not saved. Check your connection and try again.';
 }
