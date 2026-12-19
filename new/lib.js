@@ -174,3 +174,28 @@ export function findTrips(loads, { q, status }) {
   return loads.filter((l) => (status === 'all' || l.status === status)
     && words.every((w) => [l.ref, l.from, l.to, l.goods, l.driver, l.truck, niceDate(l.loadedOn)].join(' ').toLowerCase().includes(w)));
 }
+
+// ---------- Money owed
+
+export const repaid = (d) => total(d.payments);
+export const stillOwed = (d) => round2(d.owed - repaid(d));
+
+export function checkDebt(f, paid = 0) {
+  const errors = {};
+  const name = f.name.trim().replace(/\s+/g, ' ');
+  if (!name) errors.name = 'Enter who you owe.';
+  const owed = toNumber(f.owed);
+  if (!owed) errors.owed = 'Enter the amount.';
+  else if (owed < paid) errors.owed = 'You have already paid back ' + cedis(paid) + ', so it cannot be less than that.';
+  return { values: { name, owed: owed && round2(owed) }, errors, ok: !Object.keys(errors).length };
+}
+
+export function checkRepayment(f, left) {
+  const errors = {};
+  const amount = toNumber(f.amount);
+  if (!amount) errors.amount = 'Enter the amount.';
+  else if (round2(amount) > left) errors.amount = 'Only ' + cedis(left) + ' is still owed.';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.paidOn)) errors.paidOn = 'Choose the date.';
+  else if (f.paidOn > today()) errors.paidOn = 'That day has not come yet.';
+  return { values: { amount: amount && round2(amount), paidOn: f.paidOn }, errors, ok: !Object.keys(errors).length };
+}

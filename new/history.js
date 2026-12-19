@@ -15,7 +15,7 @@ function Trips({ loads, costs, find, setFind }) {
       <${Field} id="h-status" label="Show"><select id="h-status" value=${find.status} onChange=${(e) => setFind({ ...find, status: e.target.value })}><option value="all">All trips</option><option value="road">On the road</option><option value="done">Finished</option></select><//></div>
     <section class="card">
       <p class="muted" role="status">${found.length} ${found.length === 1 ? 'trip' : 'trips'}${filtered ? ' of ' + loads.length : ''}</p>
-      ${!loads.length ? html`<p class="muted">No trips yet. Save your first load on the Shipments page.</p>`
+      ${!loads.length ? html`<p class="muted">No trips yet. They show here as soon as a load is saved on the Shipments page.</p>`
         : !found.length ? html`<div><p>Nothing matches that.</p><button type="button" class="link" onClick=${() => setFind({ q: '', status: 'all' })}>Show all trips</button></div>`
         : html`<table class="trips"><thead><tr><th scope="col">Reference</th><th scope="col">Route</th><th scope="col">Load</th><th scope="col">Loaded</th><th scope="col" class="n">Revenue</th><th scope="col" class="n">Expenses</th><th scope="col" class="n">Profit</th></tr></thead>
           <tbody>${found.map((l) => {
@@ -67,11 +67,11 @@ function Trip({ load, loads, costs, onPay }) {
       <div><div class="muted">Revenue</div><div class="num">${cedis(load.revenue)}</div></div><div><div class="muted">Expenses</div><div class="num">${cedis(total(its))}</div></div>
       ${load.revenue > 0 && html`<div><div class="muted">Margin</div><div class="num">${Math.round(profit / load.revenue * 100)}%</div></div>`}</section>
     ${form ? html`<${LoadForm} form=${form} setForm=${(f) => { setNote(null); setForm(f); }} errors=${errors} loads=${loads} busy=${busy} editing=${load.ref} onSave=${save} onCancel=${() => { setForm(null); setErrors({}); setNote(null); }} />`
-      : html`<section class="card"><div class="head"><h2>Trip details</h2><button type="button" class="btn line" onClick=${() => { setNote(null); setErrors({}); setForm({ ...toForm(load), ...(done ? { finishedOn: load.finishedOn } : {}) }); }}>Edit details</button></div>
+      : html`<section class="card"><div class="head"><h2>Trip details</h2>${data.canEdit() && html`<button type="button" class="btn line" onClick=${() => { setNote(null); setErrors({}); setForm({ ...toForm(load), ...(done ? { finishedOn: load.finishedOn } : {}) }); }}>Edit details</button>`}</div>
         <dl class="facts">${facts.map(([k, v]) => html`<div key=${k}><dt>${k}</dt><dd>${v}</dd></div>`)}</dl></section>`}
-    <section class="card"><div class="head"><h2>Expenses</h2><button type="button" class="btn line" onClick=${() => onPay(load.ref)}>${done ? 'Correct expenses' : 'Add or change expenses'}</button></div>
+    <section class="card"><div class="head"><h2>Expenses</h2>${data.canEdit() && html`<button type="button" class="btn line" onClick=${() => onPay(load.ref)}>${done ? 'Correct expenses' : 'Add or change expenses'}</button>`}</div>
       ${its.length ? html`<div class="list">${its.map((x) => html`<${Cost} key=${x.id} x=${x} locked=${true} onReceipt=${() => setReceipt(x.receipt)} />`)}</div>` : html`<p class="muted">No expenses ${done ? 'were added to this trip.' : 'yet.'}</p>`}
-      ${done && html`<p class="muted small">This trip is closed. To change its expenses, reopen it in Payments, then close it again.</p>`}</section>
+      ${done && data.canEdit() && html`<p class="muted small">This trip is closed. To change its expenses, reopen it in Payments, then close it again.</p>`}</section>
     ${receipt && html`<${Receipt} key=${receipt.id} receipt=${receipt} onClose=${() => setReceipt(null)} />`}`;
 }
 

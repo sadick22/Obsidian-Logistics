@@ -3,6 +3,7 @@ import * as data from './data.js';
 import { newestFirst } from './ui.js';
 import { LoadForm } from './loadform.js';
 import { History } from './history.js';
+import { Savings } from './savings.js';
 import { Payments } from './payments.js';
 import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, total } from './lib.js';
 
@@ -57,7 +58,7 @@ function Load({ l, costs, onEdit, onRemove, onPay }) {
       <div class="muted">${l.goods}, ${l.weight} tonnes. ${l.driver}, ${l.truck}</div>
       <div class="small"><span class=${p.late ? 'late' : 'ok'}>${p.text}</span><span class="muted">, loaded ${niceDate(l.loadedOn)}</span></div></div>
     <div class="money"><strong>${cedis(l.revenue)}</strong>${costs.length > 0 && html`<div class="muted small">${cedis(round2(l.revenue - total(costs)))} left</div>`}${l.currency === 'CFA' && html`<div class="muted small">${l.amount.toLocaleString('en-GB')} CFA at ${l.rate}</div>`}</div>
-    ${sure
+    ${!data.canEdit() ? null : sure
       ? html`<div class="row-btns" role="group" aria-label=${'Delete ' + l.ref}><span>Delete ${l.ref}${costs.length ? ' and its ' + costs.length + (costs.length === 1 ? ' expense' : ' expenses') : ''} for good?</span><button type="button" class="btn danger" disabled=${busy} onClick=${remove}>Delete</button><button type="button" class="btn line" disabled=${busy} onClick=${() => setSure(false)}>Keep</button></div>`
       : html`<div class="row-btns"><button type="button" class="btn line" onClick=${onPay} aria-label=${'Add expense to ' + l.ref}>Add expense</button><button type="button" class="btn line" onClick=${onEdit} aria-label=${'Edit ' + l.ref}>Edit</button><button type="button" class="btn line" onClick=${() => setSure(true)} aria-label=${'Delete ' + l.ref}>Delete</button></div>`}
   </div>`;
@@ -103,21 +104,22 @@ function Shipments({ loads, costs, draft, setDraft, onPay }) {
 
   return html`<div class="head" ref=${top}><h1>Shipments</h1></div>
     <div role="status">${note && html`<p class=${note.ok ? 'done' : 'alert'}>${note.text}</p>`}</div>
-    <${LoadForm} key=${edit ? edit.ref : 'new'} form=${form} setForm=${setForm} errors=${errors} loads=${loads || []} busy=${busy} editing=${edit && edit.ref} onSave=${save} onCancel=${() => { setEdit(null); setErrors({}); }} />
+    ${data.canEdit() && html`<${LoadForm} key=${edit ? edit.ref : 'new'} form=${form} setForm=${setForm} errors=${errors} loads=${loads || []} busy=${busy} editing=${edit && edit.ref} onSave=${save} onCancel=${() => { setEdit(null); setErrors({}); }} />`}
     <section class="card"><h2>On the road now</h2>
       ${!loads || !costs ? html`<p class="muted">Loading your shipments</p>`
-        : !road.length ? html`<p class="muted">Nothing on the road. Save a load above and it will show here.</p>`
+        : !road.length ? html`<p class="muted">Nothing on the road.${data.canEdit() ? ' Save a load above and it will show here.' : ''}</p>`
         : html`<div class="list">${road.map((l) => html`<${Load} key=${l.ref} l=${l} costs=${expensesFor(costs || [], l.ref)} onPay=${() => onPay(l.ref)} onRemove=${() => remove(l)} onEdit=${() => { setEdit({ ref: l.ref, form: toForm(l) }); setErrors({}); setNote(null); toTop(); }} />`)}</div>`}
     </section>`;
 }
 
-const Soon = ({ title, step }) => html`<div class="head"><h1>${title}</h1></div><section class="card"><h2>Not built yet</h2><p class="muted">This page comes in step ${step}. Shipments, Payments and Trip history are ready to use now.</p></section>`;
+const Soon = ({ title, step }) => html`<div class="head"><h1>${title}</h1></div><section class="card"><h2>Not built yet</h2><p class="muted">This page comes in step ${step}. Shipments, Payments, Trip history and Savings and debts are ready to use now.</p></section>`;
 
 function Shell({ user }) {
   const [{ page, item }, setPlace] = useState(fromUrl);
   const [find, setFind] = useState({ q: '', status: 'all' });
   const [loads, setLoads] = useState(null);
   const [costs, setCosts] = useState(null);
+  const [debts, setDebts] = useState(null);
   const [draft, setDraft] = useState(blankLoad);
   const [payDraft, setPayDraft] = useState(() => ({ form: blankExpense(), photo: null }));
   const [sel, setSel] = useState('');
@@ -128,7 +130,8 @@ function Shell({ user }) {
     const fail = (e) => { console.error(e); setLost(true); };
     const stop = data.watchShipments(setLoads, fail);
     const stopCosts = data.watchExpenses(setCosts, fail);
-    return () => { removeEventListener('hashchange', on); stop(); stopCosts(); };
+    const stopDebts = data.watchDebts(setDebts, fail);
+    return () => { removeEventListener('hashchange', on); stop(); stopCosts(); stopDebts(); };
   }, []);
   const me = profileFor(user);
   const initials = me.name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
@@ -145,10 +148,12 @@ function Shell({ user }) {
     </aside>
     <main class="main">
       <p class="test">Test version. Entries here will be cleared before you start with your real trips.</p>
+      ${!data.canEdit() && html`<p class="view">You can view everything here. Only the owner can add or change entries.</p>`}
       ${lost && html`<p class="alert" role="alert">Could not load your data. Check your connection and refresh the page.</p>`}
       ${page === 'shipments' ? html`<${Shipments} loads=${loads} costs=${costs} draft=${draft} setDraft=${setDraft} onPay=${pay} />`
         : page === 'payments' ? html`<${Payments} loads=${loads} costs=${costs} sel=${sel} setSel=${setSel} draft=${payDraft} setDraft=${setPayDraft} />`
-        : page === 'history' ? html`<${History} key=${item} item=${item} loads=${loads} costs=${costs} find=${find} setFind=${setFind} onPay=${pay} />` : html`<${Soon} title=${current[1]} step=${current[4]} />`}
+        : page === 'history' ? html`<${History} key=${item} item=${item} loads=${loads} costs=${costs} find=${find} setFind=${setFind} onPay=${pay} />`
+        : page === 'savings' ? html`<${Savings} loads=${loads} costs=${costs} debts=${debts} />` : html`<${Soon} title=${current[1]} step=${current[4]} />`}
     </main>
     <nav class="tabs" aria-label="Pages">${PAGES.map(([id, , short]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}>${short}</a>`)}</nav>
   </div>`;

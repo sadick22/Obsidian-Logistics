@@ -109,7 +109,8 @@ export function Payments({ loads, costs, sel, setSel, draft, setDraft }) {
   const done = loads.filter((l) => l.status === 'done').sort(newestFirst);
   const id = sel === GENERAL || loads.some((l) => l.ref === sel) ? sel : road[0] ? road[0].ref : GENERAL;
   const load = loads.find((l) => l.ref === id) || null;
-  const locked = !!load && load.status === 'done';
+  const closed = !!load && load.status === 'done';
+  const locked = closed || !data.canEdit();
   const its = expensesFor(costs, id).sort((a, b) => (a.spentOn < b.spentOn ? 1 : a.spentOn > b.spentOn ? -1 : ((b.createdAt && b.createdAt.seconds) || 9e15) - ((a.createdAt && a.createdAt.seconds) || 9e15)));
   const left = load ? profitOf(load, costs) : 0;
   const now = edit || draft;
@@ -154,20 +155,20 @@ export function Payments({ loads, costs, sel, setSel, draft, setDraft }) {
       ${done.length > 0 && html`<optgroup label="Finished">${done.map((l) => html`<option key=${l.ref} value=${l.ref}>${label(l)}</option>`)}</optgroup>`}
     </select><//></div>
     <section class="card balance">${load
-      ? html`<div class=${'big' + (left < 0 ? ' minus' : '')}><div class="muted">${locked ? 'Final profit' : 'Left from this load'}</div><div>${cedis(left)}</div></div>
+      ? html`<div class=${'big' + (left < 0 ? ' minus' : '')}><div class="muted">${closed ? 'Final profit' : 'Left from this load'}</div><div>${cedis(left)}</div></div>
         <div><div class="muted">Revenue</div><div class="num">${cedis(load.revenue)}</div></div><div><div class="muted">Spent</div><div class="num">${cedis(total(its))}</div></div>
-        <div><div class="muted">${locked ? 'Finished' : 'On the road'}</div><div class="num">${locked ? niceDate(load.finishedOn) : progress(load).text}</div></div>`
+        <div><div class="muted">${closed ? 'Finished' : 'On the road'}</div><div class="num">${closed ? niceDate(load.finishedOn) : progress(load).text}</div></div>`
       : html`<div class="big"><div class="muted">General costs so far</div><div>${cedis(total(its))}</div></div><p class="muted">For costs that belong to the truck and not to one load, like insurance or a battery.</p>`}</section>
     <div class=${locked ? '' : 'two'}>
       ${!locked && html`<${ExpenseForm} key=${edit ? edit.old.id : 'new'} form=${now.form} setForm=${(form) => change({ form })} photo=${now.photo} setPhoto=${(photo) => change({ photo })}
         kept=${edit && edit.keep ? edit.old.receipt : null} dropKept=${() => change({ keep: false })} errors=${errors} busy=${busy} editing=${!!edit} fundLeft=${money} loadRate=${load && load.rate} onSave=${save} onCancel=${leave} />`}
-      <section class="card"><h2>${locked ? 'Expenses' : 'Expenses so far'}</h2>
+      <section class="card"><h2>${closed ? 'Expenses' : 'Expenses so far'}</h2>
         ${its.length ? html`<div class="list">${its.map((x) => html`<${Cost} key=${x.id} x=${x} locked=${locked} onReceipt=${() => setReceipt(x.receipt)}
           onEdit=${() => { setEdit({ old: x, form: toExpenseForm(x), photo: null, keep: !!x.receipt }); setErrors({}); setNote(null); toTop(); }}
           onRemove=${async () => { const good = await run(() => data.removeExpense(x), x.category + ' ' + cedis(x.amount) + ' deleted.'); if (good && edit && edit.old.id === x.id) leave(); return good; }} />`)}</div>`
-          : html`<p class="muted">No expenses yet. Add the first one as soon as money goes out.</p>`}
+          : html`<p class="muted">No expenses yet.${locked ? '' : ' Add the first one as soon as money goes out.'}</p>`}
         ${load && !locked && html`<${CloseTrip} key=${load.ref} load=${load} its=${its} busy=${busy} onClose=${close} />`}
-        ${locked && html`<div class="close"><p class="muted">This trip is closed. Reopen it if a cost was missed or wrong.</p><button type="button" class="btn line" disabled=${busy} onClick=${() => run(() => data.reopenTrip(load.ref), load.ref + ' is open again.')}>Reopen trip</button></div>`}
+        ${closed && data.canEdit() && html`<div class="close"><p class="muted">This trip is closed. Reopen it if a cost was missed or wrong.</p><button type="button" class="btn line" disabled=${busy} onClick=${() => run(() => data.reopenTrip(load.ref), load.ref + ' is open again.')}>Reopen trip</button></div>`}
       </section>
     </div>
     ${receipt && html`<${Receipt} key=${receipt.id} receipt=${receipt} onClose=${() => setReceipt(null)} />`}`;

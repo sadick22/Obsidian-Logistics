@@ -19,6 +19,12 @@ const shipment = (ref) => doc(db, 'v2', 'data', 'shipments', ref);
 const expenses = collection(db, 'v2', 'data', 'expenses');
 const expense = (id) => doc(db, 'v2', 'data', 'expenses', id);
 const file = (id) => doc(db, 'v2', 'data', 'files', id);
+const debts = collection(db, 'v2', 'data', 'debts');
+const debt = (id) => doc(db, 'v2', 'data', 'debts', id);
+
+// Only this account can change anything. The Firestore rules enforce it; this only decides which buttons show.
+const OWNER = 'alvasadick@gmail.com';
+export const canEdit = () => who().toLowerCase() === OWNER;
 const who = () => (auth.currentUser && auth.currentUser.email) || '';
 
 export function watchUser(cb) {
@@ -143,6 +149,27 @@ export const removeExpense = (x) => runTransaction(db, async (t) => {
   if (x.receipt) t.delete(file(x.receipt.id));
 });
 
+export function watchDebts(cb, onError) {
+  return onSnapshot(debts, (snap) => cb(snap.docs.map((d) => ({ ...d.data(), id: d.id }))), onError);
+}
+
+export const addDebt = (values) => runTransaction(db, async (t) => {
+  t.set(debt(doc(debts).id), { ...values, payments: [], createdAt: serverTimestamp(), createdBy: who(), ...stamp() });
+});
+
+// Always works from the saved record, so two changes at once cannot lose a repayment.
+const changeDebt = (id, change) => runTransaction(db, async (t) => {
+  const snap = await t.get(debt(id));
+  if (!snap.exists()) stop('gone');
+  const next = { ...snap.data(), ...change(snap.data()) };
+  if (next.payments.reduce((n, p) => n + Math.round(p.amount * 100), 0) > Math.round(next.owed * 100)) stop('toomuch');
+  t.update(debt(id), { name: next.name, owed: next.owed, payments: next.payments, ...stamp() });
+});
+export const saveDebt = (id, values) => changeDebt(id, () => values);
+export const addRepayment = (id, p) => changeDebt(id, (d) => ({ payments: [...d.payments, { ...p, id: doc(debts).id }] }));
+export const removeRepayment = (id, pid) => changeDebt(id, (d) => ({ payments: d.payments.filter((p) => p.id !== pid) }));
+export const removeDebt = (id) => runTransaction(db, async (t) => { t.delete(debt(id)); });
+
 export async function getReceipt(id) {
   const snap = await getDoc(file(id));
   if (!snap.exists()) stop('gone');
@@ -152,9 +179,10 @@ export async function getReceipt(id) {
 
 export function problem(e) {
   console.error(e);
-  if (e && e.code === 'permission-denied') return 'Your account is not allowed to change this. Sign out and sign in again.';
+  if (e && e.code === 'permission-denied') return 'Your account can view everything but not change it.';
   if (e && e.code === 'closed') return 'This trip is already closed. Reopen it in Payments to change it.';
   if (e && e.code === 'reopened') return 'Someone has just reopened this trip. Cancel, check it and try again.';
+  if (e && e.code === 'toomuch') return 'That is more than is still owed. Check the amount and try again.';
   if (e && e.code === 'gone') return 'Someone has already deleted this.';
   return 'That was not saved. Check your connection and try again.';
 }
