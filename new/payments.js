@@ -45,14 +45,14 @@ function ExpenseForm({ form, setForm, photo, setPhoto, kept, dropKept, errors, b
   const named = photo ? photo.name : kept ? kept.name : '';
   return html`<form class=${'card' + (editing ? ' editing' : '')} onSubmit=${(e) => { e.preventDefault(); onSave(); }} novalidate>
     <h2>${editing ? 'Edit expense' : 'Add an expense'}</h2>
-    <${Field} id="e-category" label="What was it for?"><select id="e-category" value=${form.category} onChange=${set('category')}>${CATEGORIES.map((c) => html`<option key=${c} value=${c}>${c}</option>`)}</select><//>
+    <${Field} id="e-category" label="What was it for?"><select id="e-category" value=${form.category} onChange=${set('category')}>${(CATEGORIES.includes(form.category) ? CATEGORIES : [form.category, ...CATEGORIES]).map((c) => html`<option key=${c} value=${c}>${c}</option>`)}</select><//>
     <div class="pair">
       <${Field} id="e-paid" label=${cfa ? 'Amount (CFA)' : 'Amount (GHS)'} error=${errors.paid} hint=${worth}>${input('paid', { inputmode: 'decimal' })}<//>
       <${Field} id="e-currency" label="Paid in"><select id="e-currency" value=${form.currency} onChange=${(e) => setForm({ ...form, currency: e.target.value, rate: form.rate || (loadRate ? String(loadRate) : '') })}><option value="GHS">Cedis (GHS)</option><option value="CFA">CFA</option></select><//>
       ${cfa && html`<${Field} id="e-rate" label="Cedis for 1,000 CFA" error=${errors.rate}>${input('rate', { inputmode: 'decimal' })}<//>`}
       <${Field} id="e-spentOn" label="Date" error=${errors.spentOn}>${input('spentOn', { type: 'date' })}<//>
     </div>
-    <${Field} id="e-note" label=${form.category === 'Other' ? 'What was it?' : 'Note (optional)'} error=${errors.note}>${input('note', { placeholder: form.category === 'Fuel' ? 'Tema to Kumasi' : '' })}<//>
+    <${Field} id="e-note" label=${form.category === 'Other' ? 'What was it?' : 'Note (optional)'} error=${errors.note}>${input('note', { placeholder: form.category === 'Fuel' ? 'Tema to Kumasi' : form.category === 'Road expenses' ? 'Cash given to the driver' : '' })}<//>
     <div class="field"><div class="file"><input id="e-file" type="file" accept="image/*,application/pdf" onChange=${choose} disabled=${reading || busy} /><label for="e-file">${reading ? 'Reading the file' : named ? 'Change receipt' : 'Add receipt photo'}</label>
       ${named && html`<span class="muted small">${named}</span><button type="button" class="link" onClick=${() => { setPhoto(null); if (!photo && kept) dropKept(); }}>Remove</button>`}</div>
       ${fileError && html`<span class="err" role="alert">${fileError}</span>`}</div>

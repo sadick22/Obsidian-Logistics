@@ -93,7 +93,7 @@ export function usedBefore(loads, key) {
 // ---------- Expenses
 
 export const GENERAL = 'general';
-export const CATEGORIES = ['Fuel', 'Driver pay', 'Tolls and road', 'Border and customs', 'Agent fee', 'Repairs', 'Tyres', 'Insurance', 'Other'];
+export const CATEGORIES = ['Fuel', 'Driver pay', 'Road expenses', 'Tolls', 'Agent fee', 'Repairs', 'Tyres', 'Insurance', 'Other'];
 
 export const blankExpense = () => ({
   category: 'Fuel', currency: 'GHS', paid: '', rate: '', spentOn: today(), note: '', fromFund: false,
@@ -216,7 +216,15 @@ export function totals(loads, expenses, from = '', to = '', picks = []) {
   const revenue = sum(trips, 'revenue');
   const generalCost = total(general);
   const spent = round2(sum(trips, 'spent') + generalCost);
-  return { trips, general, generalCost, revenue, spent, profit: round2(revenue - spent), margin: revenue ? (revenue - spent) / revenue * 100 : null, done: trips.filter((l) => l.status === 'done').length, late: trips.filter((l) => l.status === 'done' && l.late).length };
+  const profit = round2(revenue - spent);
+  // What these trips put into the emergency fund, less any of these costs the fund paid for.
+  // Those costs already lowered the profit, but the money came from the fund and not from the trips.
+  const refs = new Set(trips.map((l) => l.ref));
+  const generalIds = new Set(general);
+  const log = fund(loads, expenses).log;
+  const putIn = round2(log.reduce((t, e) => t + (!e.spend && refs.has(e.ref) ? e.change : 0), 0));
+  const paidByFund = round2(log.reduce((t, e) => t + (e.spend && (refs.has(e.ref) || generalIds.has(e.spend)) ? e.spend.amount : 0), 0));
+  return { trips, general, generalCost, revenue, spent, profit, putIn, paidByFund, after: round2(profit - putIn + paidByFund), margin: revenue ? (revenue - spent) / revenue * 100 : null, done: trips.filter((l) => l.status === 'done').length, late: trips.filter((l) => l.status === 'done' && l.late).length };
 }
 
 // Every month from the first to the last with money in it, quiet months included, newest 12 at most
@@ -243,11 +251,9 @@ export const TRUCK_BUDGETS = [600000, 700000, 800000];
 // What is left for a second truck once the emergency fund and repayments are taken out of all profit
 export function secondTruck(loads, expenses, debts, budget) {
   const t = totals(loads, expenses);
-  const f = fund(loads, expenses);
-  const saved = round2(t.profit - f.balance - debts.reduce((n, d) => n + repaid(d), 0));
+  const saved = round2(t.after - debts.reduce((n, d) => n + repaid(d), 0));
   const owed = round2(debts.reduce((n, d) => n + stillOwed(d), 0));
-  const put = f.log.reduce((n, e) => n + (e.spend ? 0 : e.change), 0);
-  const each = t.trips.length ? (t.profit - put) / t.trips.length : 0;
+  const each = t.trips.length ? t.after / t.trips.length : 0;
   const left = Math.max(0, round2(budget - saved));
   return { saved, left, owed, count: t.trips.length, part: saved / budget, trips: left === 0 ? 0 : each > 0 ? Math.ceil((left + owed) / each) : null };
 }
