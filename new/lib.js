@@ -68,7 +68,11 @@ export function checkLoad(f) {
     truck: text('truck', 'Which truck?'),
   };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.loadedOn)) errors.loadedOn = 'Choose the loading date.';
+  else if (f.loadedOn < '2020-01-01' || daysBetween(today(), f.loadedOn) > 90) errors.loadedOn = 'Check the year.';
   if (load.daysExpected && !Number.isInteger(load.daysExpected)) errors.daysExpected = 'Use whole days, like 5.';
+  else if (load.daysExpected > 90) errors.daysExpected = 'That is over 90 days. Check the number.';
+  if (load.weight > 100) errors.weight = 'That is over 100 tonnes. Enter tonnes, not kilograms.';
+  if (load.from && load.from.toLowerCase() === load.to.toLowerCase()) errors.to = 'This is the same place it is loading from.';
   if (f.currency === 'CFA') load.rate = amountOf('rate', 'Enter how many cedis you get for 1,000 CFA.');
   load.revenue = f.currency === 'CFA' ? round2((load.amount || 0) * (load.rate || 0) / 1000) : round2(load.amount || 0);
   return { load, errors, ok: !Object.keys(errors).length };
@@ -107,6 +111,8 @@ export function checkExpense(f, fundLeft = 0) {
   const rate = cfa ? toNumber(f.rate) : null;
   if (cfa && !rate) errors.rate = 'Enter how many cedis you get for 1,000 CFA.';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(f.spentOn)) errors.spentOn = 'Choose the date.';
+  else if (f.spentOn > today()) errors.spentOn = 'That day has not come yet.';
+  else if (f.spentOn < '2020-01-01') errors.spentOn = 'Check the year.';
   const note = f.note.trim().replace(/\s+/g, ' ');
   if (f.category === 'Other' && !note) errors.note = 'Say what this was for.';
   const amount = round2((paid || 0) * (cfa ? (rate || 0) / 1000 : 1));
@@ -274,3 +280,26 @@ export function byDirection(trips) {
     return { name, count: list.length, profit, average: list.length ? round2(profit / list.length) : null, margin: revenue ? profit / revenue * 100 : null };
   });
 }
+
+// The same cost on the same day for the same load is usually a double entry
+export const sameExpense = (expenses, load, x) => expenses.some((e) => e.load === load && e.category === x.category && e.amount === x.amount && e.spentOn === x.spentOn && (e.note || '') === x.note);
+
+// ---------- Copies to keep
+
+const cell = (v) => {
+  let s = v === null || v === undefined ? '' : String(v);
+  if (typeof v === 'string' && /^[=+\-@\t\r]/.test(s)) s = "'" + s; // a spreadsheet must not run typed text as a formula
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+const csv = (rows) => '\ufeff' + rows.map((r) => r.map(cell).join(',')).join('\r\n');
+
+export const tripsCsv = (loads, expenses) => csv([
+  ['Reference', 'From', 'To', 'Goods', 'Tonnes', 'Driver', 'Truck', 'Loaded', 'Days expected', 'Finished', 'Status', 'Revenue GHS', 'Expenses GHS', 'Profit GHS', 'Paid in', 'Amount paid', 'Cedis for 1,000 CFA'],
+  ...[...loads].sort((a, b) => a.ref.length - b.ref.length || (a.ref < b.ref ? -1 : 1)).map((l) => [l.ref, l.from, l.to, l.goods, l.weight, l.driver, l.truck, l.loadedOn, l.daysExpected, l.finishedOn, tripText(l).text,
+    l.revenue, costOf(expensesFor(expenses, l.ref)), profitOf(l, expenses), l.currency, l.amount, l.rate]),
+]);
+
+export const expensesCsv = (expenses) => csv([
+  ['Date', 'Load', 'Type', 'Note', 'Amount GHS', 'Paid by emergency fund', 'Paid in', 'Amount paid', 'Cedis for 1,000 CFA', 'Receipt'],
+  ...[...expenses].sort((a, b) => (a.spentOn < b.spentOn ? -1 : a.spentOn > b.spentOn ? 1 : 0)).map((x) => [x.spentOn, x.load === GENERAL ? 'General truck cost' : x.load, x.category, x.note, x.amount, x.fromFund ? 'Yes' : 'No', x.currency, x.paid, x.rate, x.receipt ? x.receipt.name : '']),
+]);

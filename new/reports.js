@@ -3,6 +3,7 @@ import { Field, Bar, newestFirst } from './ui.js';
 import { Gauge, MonthlyChart } from './charts.js';
 import { TripPicker } from './trippicker.js';
 import { Stats } from './dashboard.js';
+import { Backup } from './backup.js';
 import { GENERAL, TRUCK_BUDGETS, totals, monthly, secondTruck, byCategory, byDirection, findTrips, tripDay, total, round2, cedis } from './lib.js';
 
 export const blankReport = () => ({ q: '', from: '', to: '', picks: [] });
@@ -76,5 +77,6 @@ export function Reports({ loads, costs, debts, view, setView, budget, setBudget 
     <${Stats} t=${t} />
     <div class="thirds"><${Truck} truck=${secondTruck(loads, costs, debts, budget)} budget=${budget} setBudget=${setBudget} /><${Breakdown} list=${byCategory(t, costs)} spent=${t.spent} byFund=${byFund} /><${ByTrip} list=${t.trips} /></div>
     <div class="thirds"><${Delivery} done=${t.done} late=${t.late} /><${Direction} list=${byDirection(done)} /></div>
-    <section class="card"><h2>Monthly revenue and expenses</h2><${MonthlyChart} key=${JSON.stringify(view)} data=${monthly(t)} /></section>`;
+    <section class="card"><h2>Monthly revenue and expenses</h2><${MonthlyChart} key=${JSON.stringify(view)} data=${monthly(t)} /></section>
+    <${Backup} loads=${loads} costs=${costs} debts=${debts} />`;
 }

@@ -4,7 +4,7 @@ import { Field, newestFirst } from './ui.js';
 import { prepareReceipt } from './photo.js';
 import {
   GENERAL, CATEGORIES, blankExpense, checkExpense, toExpenseForm, expensesFor, costOf, profitOf, fund,
-  cedis, niceDate, progress, today, toNumber, round2, daysBetween,
+  sameExpense, cedis, niceDate, progress, today, toNumber, round2, daysBetween,
 } from './lib.js';
 
 export function Receipt({ receipt, onClose }) {
@@ -105,6 +105,7 @@ export function Payments({ loads, costs, sel, setSel, draft, setDraft }) {
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState(null);
   const [receipt, setReceipt] = useState(null);
+  const [twice, setTwice] = useState(false);
   const top = useRef(null);
   if (!loads || !costs) return html`<div class="head"><h1>Payments</h1></div><p class="muted">Loading your payments</p>`;
 
@@ -117,7 +118,7 @@ export function Payments({ loads, costs, sel, setSel, draft, setDraft }) {
   const its = expensesFor(costs, id).sort((a, b) => (a.spentOn < b.spentOn ? 1 : a.spentOn > b.spentOn ? -1 : ((b.createdAt && b.createdAt.seconds) || 9e15) - ((a.createdAt && a.createdAt.seconds) || 9e15)));
   const left = load ? profitOf(load, costs) : 0;
   const now = edit || draft;
-  const change = (patch) => { setNote(null); setErrors({}); edit ? setEdit({ ...edit, ...patch }) : setDraft({ ...draft, ...patch }); };
+  const change = (patch) => { setNote(null); setTwice(false); setErrors({}); edit ? setEdit({ ...edit, ...patch }) : setDraft({ ...draft, ...patch }); };
   const money = fund(loads, edit ? costs.filter((x) => x.id !== edit.old.id) : costs).balance;
   const toTop = () => top.current && top.current.scrollIntoView({ block: 'start' });
   const leave = () => { setEdit(null); setErrors({}); };
@@ -139,6 +140,13 @@ export function Payments({ loads, costs, sel, setSel, draft, setDraft }) {
       if (first) first.focus();
       return;
     }
+    if (!edit && !twice && sameExpense(costs, id, expense)) {
+      setTwice(true);
+      setNote({ ok: false, text: 'You have already added ' + expense.category + ' ' + cedis(expense.amount) + ' for that day. If it really is a second one, press Add expense again.' });
+      toTop();
+      return;
+    }
+    setTwice(false);
     const good = await run(() => data.saveExpense({ load: id, values: expense, old: edit && edit.old, photo: now.photo, keep: !!edit && edit.keep }),
       expense.category + ' ' + cedis(expense.amount) + (edit ? ' updated.' : ' added to ' + (load ? load.ref : 'general truck costs') + '.'));
     if (!good) return;
