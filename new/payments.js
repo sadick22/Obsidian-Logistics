@@ -27,7 +27,8 @@ export function Receipt({ receipt, onClose }) {
   </dialog>`;
 }
 
-function ExpenseForm({ form, setForm, photo, setPhoto, kept, dropKept, errors, busy, editing, fundLeft, loadRate, onSave, onCancel }) {
+// fund: the form on the Emergency fund page, where every cost is paid by the fund
+export function ExpenseForm({ fund: own, summary, children, form, setForm, photo, setPhoto, kept, dropKept, errors, busy, editing, fundLeft, loadRate, onSave, onCancel }) {
   const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState('');
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
@@ -44,21 +45,23 @@ function ExpenseForm({ form, setForm, photo, setPhoto, kept, dropKept, errors, b
   };
   const named = photo ? photo.name : kept ? kept.name : '';
   return html`<form class=${'card' + (editing ? ' editing' : '')} onSubmit=${(e) => { e.preventDefault(); onSave(); }} novalidate>
-    <h2>${editing ? 'Edit expense' : 'Add an expense'}</h2>
+    <h2>${own ? (editing ? 'Edit this payment' : 'Use the fund') : editing ? 'Edit expense' : 'Add an expense'}</h2>
     <${Field} id="e-category" label="What was it for?"><select id="e-category" value=${form.category} onChange=${set('category')}>${(CATEGORIES.includes(form.category) ? CATEGORIES : [form.category, ...CATEGORIES]).map((c) => html`<option key=${c} value=${c}>${c}</option>`)}</select><//>
+    ${children}
     <div class="pair">
       <${Field} id="e-paid" label=${cfa ? 'Amount (CFA)' : 'Amount (GHS)'} error=${errors.paid} hint=${worth}>${input('paid', { inputmode: 'decimal' })}<//>
       <${Field} id="e-currency" label="Paid in"><select id="e-currency" value=${form.currency} onChange=${(e) => setForm({ ...form, currency: e.target.value, rate: form.rate || (loadRate ? String(loadRate) : '') })}><option value="GHS">Cedis (GHS)</option><option value="CFA">CFA</option></select><//>
       ${cfa && html`<${Field} id="e-rate" label="Cedis for 1,000 CFA" error=${errors.rate}>${input('rate', { inputmode: 'decimal' })}<//>`}
       <${Field} id="e-spentOn" label="Date" error=${errors.spentOn}>${input('spentOn', { type: 'date' })}<//>
     </div>
-    <${Field} id="e-note" label=${form.category === 'Other' ? 'What was it?' : 'Note (optional)'} error=${errors.note}>${input('note', { placeholder: form.category === 'Fuel' ? 'Tema to Kumasi' : form.category === 'Road expenses' ? 'Cash given to the driver' : '' })}<//>
+    <${Field} id="e-note" label=${form.category === 'Other' ? 'What was it?' : own ? 'Details (optional)' : 'Note (optional)'} error=${errors.note}>${input('note', { placeholder: own ? 'Gearbox maintenance' : form.category === 'Fuel' ? 'Tema to Kumasi' : form.category === 'Road expenses' ? 'Cash given to the driver' : '' })}<//>
     <div class="field"><div class="file"><input id="e-file" type="file" accept="image/*,application/pdf" onChange=${choose} disabled=${reading || busy} /><label for="e-file">${reading ? 'Reading the file' : named ? 'Change receipt' : 'Add receipt photo'}</label>
       ${named && html`<span class="muted small">${named}</span><button type="button" class="link" onClick=${() => { setPhoto(null); if (!photo && kept) dropKept(); }}>Remove</button>`}</div>
       ${fileError && html`<span class="err" role="alert">${fileError}</span>`}</div>
-    <div><label class="tick"><input id="e-fromFund" type="checkbox" checked=${form.fromFund} disabled=${fundLeft <= 0 && !form.fromFund} onChange=${(e) => setForm({ ...form, fromFund: e.target.checked })} />Paid from the emergency fund</label>
-      ${errors.fromFund ? html`<span class="err">${errors.fromFund}</span>` : html`<span class="hint">${fundLeft > 0 ? cedis(fundLeft) + ' in the fund' : 'The fund is empty. It starts filling when you close a trip with a profit.'}</span>`}</div>
-    <div class="row-btns"><button class="btn" disabled=${busy || reading}>${busy ? 'Saving' : editing ? 'Save changes' : 'Add expense'}</button>
+    ${!own && html`<div><label class="tick"><input id="e-fromFund" type="checkbox" checked=${form.fromFund} disabled=${fundLeft <= 0 && !form.fromFund} onChange=${(e) => setForm({ ...form, fromFund: e.target.checked })} />Paid from the emergency fund</label>
+      ${errors.fromFund ? html`<span class="err">${errors.fromFund}</span>` : html`<span class="hint">${fundLeft > 0 ? cedis(fundLeft) + ' in the fund' : 'The fund is empty. It starts filling when you close a trip with a profit.'}</span>`}</div>`}
+    ${summary}
+    <div class="row-btns"><button class="btn" disabled=${busy || reading}>${busy ? 'Saving' : editing ? 'Save changes' : own ? 'Save' : 'Add expense'}</button>
       ${editing && html`<button type="button" class="btn line" onClick=${onCancel} disabled=${busy}>Cancel</button>`}</div>
   </form>`;
 }
@@ -114,7 +117,7 @@ export function Payments({ loads, costs, sel, setSel, draft, setDraft }) {
   const its = expensesFor(costs, id).sort((a, b) => (a.spentOn < b.spentOn ? 1 : a.spentOn > b.spentOn ? -1 : ((b.createdAt && b.createdAt.seconds) || 9e15) - ((a.createdAt && a.createdAt.seconds) || 9e15)));
   const left = load ? profitOf(load, costs) : 0;
   const now = edit || draft;
-  const change = (patch) => { setNote(null); edit ? setEdit({ ...edit, ...patch }) : setDraft({ ...draft, ...patch }); };
+  const change = (patch) => { setNote(null); setErrors({}); edit ? setEdit({ ...edit, ...patch }) : setDraft({ ...draft, ...patch }); };
   const money = fund(loads, edit ? costs.filter((x) => x.id !== edit.old.id) : costs).balance;
   const toTop = () => top.current && top.current.scrollIntoView({ block: 'start' });
   const leave = () => { setEdit(null); setErrors({}); };

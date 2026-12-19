@@ -3,7 +3,8 @@ import * as data from './data.js';
 import { newestFirst } from './ui.js';
 import { LoadForm } from './loadform.js';
 import { History } from './history.js';
-import { Savings } from './savings.js';
+import { Fund, blankUse } from './fund.js';
+import { Debts } from './debts.js';
 import { Dashboard } from './dashboard.js';
 import { Payments } from './payments.js';
 import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, total } from './lib.js';
@@ -14,7 +15,8 @@ const PAGES = [
   ['payments', 'Payments', 'Payments', 'M2 5h20v14H2zM2 10h20', 3],
   ['history', 'Trip history', 'History', 'M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0zM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6', 4],
   ['reports', 'Reports', 'Reports', 'M5 20v-6M12 20V4M19 20V10', 7],
-  ['savings', 'Savings and debts', 'Savings', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', 5],
+  ['fund', 'Emergency fund', 'Fund', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4', 5],
+  ['debts', 'Money owed', 'Debts', 'M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8', 5],
 ];
 const OUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9';
 
@@ -123,6 +125,7 @@ function Shell({ user }) {
   const [debts, setDebts] = useState(null);
   const [draft, setDraft] = useState(blankLoad);
   const [payDraft, setPayDraft] = useState(() => ({ form: blankExpense(), photo: null }));
+  const [fundDraft, setFundDraft] = useState(blankUse);
   const [sel, setSel] = useState('');
   const [view, setView] = useState({ period: 'all', picks: [] });
   const [lost, setLost] = useState(false);
@@ -156,7 +159,8 @@ function Shell({ user }) {
         : page === 'shipments' ? html`<${Shipments} loads=${loads} costs=${costs} draft=${draft} setDraft=${setDraft} onPay=${pay} />`
         : page === 'payments' ? html`<${Payments} loads=${loads} costs=${costs} sel=${sel} setSel=${setSel} draft=${payDraft} setDraft=${setPayDraft} />`
         : page === 'history' ? html`<${History} key=${item} item=${item} loads=${loads} costs=${costs} find=${find} setFind=${setFind} onPay=${pay} />`
-        : page === 'savings' ? html`<${Savings} loads=${loads} costs=${costs} debts=${debts} />` : html`<${Soon} title=${current[1]} step=${current[4]} />`}
+        : page === 'fund' ? html`<${Fund} loads=${loads} costs=${costs} draft=${fundDraft} setDraft=${setFundDraft} />`
+        : page === 'debts' ? html`<${Debts} debts=${debts} />` : html`<${Soon} title=${current[1]} step=${current[4]} />`}
     </main>
     <nav class="tabs" aria-label="Pages">${PAGES.map(([id, , short]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}>${short}</a>`)}</nav>
   </div>`;

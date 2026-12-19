@@ -1,32 +1,7 @@
 import { html, useState, useRef } from './preact.js';
 import * as data from './data.js';
-import { Field } from './ui.js';
-import { GENERAL, FUND_TARGET, fund, checkDebt, checkRepayment, repaid, stillOwed, cedis, niceDate, today } from './lib.js';
-
-const Bar = ({ part, label }) => html`<div class="bar" role="img" aria-label=${label}><div style=${{ width: Math.max(0, Math.min(100, part * 100)) + '%' }}></div></div>`;
-const signed = (v) => (v > 0 ? '+' : '') + cedis(v);
-
-function Fund({ loads, costs }) {
-  const [all, setAll] = useState(false);
-  const { balance, log } = fund(loads, costs);
-  const full = balance >= FUND_TARGET;
-  const lines = [...log].reverse();
-  const shown = all ? lines : lines.slice(0, 8);
-  const name = (ref) => (ref === GENERAL ? 'general truck costs' : ref);
-  return html`<section class="card"><h2>Emergency fund</h2>
-    <div class=${'sum' + (balance < 0 ? ' late' : '')}>${cedis(balance)}</div>
-    <${Bar} part=${balance / FUND_TARGET} label=${cedis(balance) + ' of ' + cedis(FUND_TARGET)} />
-    <p class="muted">${balance < 0 ? 'More has been spent than finished trips have put in. Check for a trip that was reopened or changed.'
-      : full ? 'Above ' + cedis(FUND_TARGET) + ', so 15% of the next trip\'s profit goes in.'
-      : cedis(FUND_TARGET - balance) + ' to go until ' + cedis(FUND_TARGET) + '. Until then, 30% of each finished trip\'s profit goes in. After that, 15%.'}</p>
-    ${!lines.length ? html`<p class="muted">Nothing yet. The fund starts filling when a trip is closed with a profit.</p>`
-      : html`<ul class="log">${shown.map((e, i) => html`<li key=${lines.length - i}><div>
-          <strong>${e.spend ? e.spend.category : html`<a class="link" href=${'#/history/' + e.ref}>${e.ref}</a>`}</strong>
-          <div class="muted small">${niceDate(e.day)}, ${e.spend ? ['paid for ' + name(e.ref), e.spend.note].filter(Boolean).join(', ') : e.profit > 0 ? e.share + '% of ' + cedis(e.profit) + ' profit' : 'no profit, nothing added'}</div></div>
-          <div class="n"><strong class=${e.change < 0 ? 'late' : e.change > 0 ? 'ok' : 'muted'}>${signed(e.change)}</strong><div class="muted small">${cedis(e.balance)} in fund</div></div></li>`)}</ul>
-        ${lines.length > 8 && html`<div><button type="button" class="link" onClick=${() => setAll(!all)}>${all ? 'Show less' : 'Show all ' + lines.length}</button></div>`}`}
-  </section>`;
-}
+import { Field, Bar } from './ui.js';
+import { checkDebt, checkRepayment, repaid, stillOwed, round2, cedis, niceDate, today } from './lib.js';
 
 function Person({ d, run }) {
   const left = stillOwed(d);
@@ -68,12 +43,10 @@ function Person({ d, run }) {
   </div>`;
 }
 
-function Owed({ debts, run }) {
+function Add({ run }) {
   const [form, setForm] = useState({ name: '', owed: '' });
   const [errors, setErrors] = useState({});
   const [busy, setBusy] = useState(false);
-  const left = debts.reduce((t, d) => t + stillOwed(d), 0);
-  const list = [...debts].sort((a, b) => stillOwed(b) - stillOwed(a) || a.name.localeCompare(b.name));
   const add = async (e) => {
     e.preventDefault();
     if (busy) return;
@@ -85,24 +58,26 @@ function Owed({ debts, run }) {
     setBusy(false);
   };
   const input = (k, props) => html`<input id=${'d-' + k} value=${form[k]} onInput=${(e) => setForm({ ...form, [k]: e.target.value })} autocomplete="off" aria-invalid=${errors[k] ? 'true' : 'false'} aria-describedby=${errors[k] ? 'd-' + k + '-err' : undefined} ...${props} />`;
-  return html`<section class="card"><h2>Money owed</h2><div class="sum">${cedis(left)}</div>
-    ${!list.length ? html`<p class="muted">Nobody on the list yet.${data.canEdit() ? ' Add each person and what you still owe them.' : ''}</p>` : html`<div class="list">${list.map((d) => html`<${Person} key=${d.id} d=${d} run=${run} />`)}</div>`}
-    ${data.canEdit() && html`<form class="add" onSubmit=${add} novalidate><div class="pair"><${Field} id="d-name" label="Who do you owe?" error=${errors.name}>${input('name')}<//><${Field} id="d-owed" label="Amount owed (GHS)" error=${errors.owed}>${input('owed', { inputmode: 'decimal' })}<//></div>
-      <div><button class="btn" disabled=${busy}>${busy ? 'Saving' : 'Add person'}</button></div></form>`}
-  </section>`;
+  return html`<form class="card" onSubmit=${add} novalidate><h2>Add a person</h2><${Field} id="d-name" label="Who do you owe?" error=${errors.name}>${input('name')}<//><${Field} id="d-owed" label="Amount owed (GHS)" error=${errors.owed}>${input('owed', { inputmode: 'decimal' })}<//>
+    <div><button class="btn" disabled=${busy}>${busy ? 'Saving' : 'Add person'}</button></div></form>`;
 }
 
-export function Savings({ loads, costs, debts }) {
+export function Debts({ debts }) {
   const [note, setNote] = useState(null);
   const top = useRef(null);
-  if (!loads || !costs || !debts) return html`<div class="head"><h1>Savings and debts</h1></div><p class="muted">Loading your savings</p>`;
+  if (!debts) return html`<div class="head"><h1>Money owed</h1></div><p class="muted">Loading the list</p>`;
   const run = async (work, text) => {
     let ok = true;
     try { await work(); setNote({ ok, text }); } catch (e) { ok = false; setNote({ ok, text: data.problem(e) }); }
     if (top.current) top.current.scrollIntoView({ block: 'start' });
     return ok;
   };
-  return html`<div class="head" ref=${top}><h1>Savings and debts</h1></div>
+  const left = round2(debts.reduce((t, d) => t + stillOwed(d), 0));
+  const paid = round2(debts.reduce((t, d) => t + repaid(d), 0));
+  const list = [...debts].sort((a, b) => stillOwed(b) - stillOwed(a) || a.name.localeCompare(b.name));
+  return html`<div class="head" ref=${top}><h1>Money owed</h1></div>
     <div role="status">${note && html`<p class=${note.ok ? 'done' : 'alert'}>${note.text}</p>`}</div>
-    <div class="halves"><${Fund} loads=${loads} costs=${costs} /><${Owed} debts=${debts} run=${run} /></div>`;
+    <section class="card balance"><div class="big"><div class="muted">Still owed</div><div>${cedis(left)}</div></div><div><div class="muted">Paid back</div><div class="num">${cedis(paid)}</div></div></section>
+    <div class=${data.canEdit() ? 'two' : ''}>${data.canEdit() && html`<${Add} run=${run} />`}
+      <section class="card"><h2>Who you owe</h2>${!list.length ? html`<p class="muted">Nobody on the list yet.${data.canEdit() ? ' Add each person and what you still owe them.' : ''}</p>` : html`<div class="list">${list.map((d) => html`<${Person} key=${d.id} d=${d} run=${run} />`)}</div>`}</section></div>`;
 }
