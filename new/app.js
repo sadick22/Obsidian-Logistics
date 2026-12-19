@@ -124,7 +124,7 @@ function Shell({ user }) {
   const [draft, setDraft] = useState(blankLoad);
   const [payDraft, setPayDraft] = useState(() => ({ form: blankExpense(), photo: null }));
   const [sel, setSel] = useState('');
-  const [period, setPeriod] = useState('all');
+  const [view, setView] = useState({ period: 'all', picks: [] });
   const [lost, setLost] = useState(false);
   useEffect(() => {
     const on = () => { setPlace(fromUrl()); scrollTo(0, 0); };
@@ -152,7 +152,7 @@ function Shell({ user }) {
       <p class="test">Test version. Entries here will be cleared before you start with your real trips.</p>
       ${!data.canEdit() && html`<p class="view">You can view everything here. Only the owner can add or change entries.</p>`}
       ${lost && html`<p class="alert" role="alert">Could not load your data. Check your connection and refresh the page.</p>`}
-      ${page === 'dashboard' ? html`<${Dashboard} loads=${loads} costs=${costs} debts=${debts} period=${period} setPeriod=${setPeriod} onPay=${pay} />`
+      ${page === 'dashboard' ? html`<${Dashboard} loads=${loads} costs=${costs} debts=${debts} view=${view} setView=${setView} onPay=${pay} />`
         : page === 'shipments' ? html`<${Shipments} loads=${loads} costs=${costs} draft=${draft} setDraft=${setDraft} onPay=${pay} />`
         : page === 'payments' ? html`<${Payments} loads=${loads} costs=${costs} sel=${sel} setSel=${setSel} draft=${payDraft} setDraft=${setPayDraft} />`
         : page === 'history' ? html`<${History} key=${item} item=${item} loads=${loads} costs=${costs} find=${find} setFind=${setFind} onPay=${pay} />`

@@ -203,24 +203,27 @@ export function checkRepayment(f, left) {
 // ---------- Totals, shared by Dashboard and Reports so they always agree
 // A finished trip counts on the day it finished, a general truck cost on the day it was paid.
 
-export function totals(loads, expenses, from = '', to = '') {
+// With picks (a list of references) only those trips count, open ones included, and general costs stay out.
+export const tripDay = (l) => (l.status === 'done' ? l.finishedOn : l.loadedOn);
+
+export function totals(loads, expenses, from = '', to = '', picks = []) {
   const inside = (day) => (!from || day >= from) && (!to || day <= to);
-  const trips = loads.filter((l) => l.status === 'done' && inside(l.finishedOn))
+  const trips = loads.filter((l) => (picks.length ? picks.includes(l.ref) : l.status === 'done') && inside(tripDay(l)))
     .map((l) => { const spent = total(expensesFor(expenses, l.ref)); return { ...l, spent, profit: round2(l.revenue - spent), late: tripText(l).late }; })
-    .sort((a, b) => (a.finishedOn < b.finishedOn ? 1 : a.finishedOn > b.finishedOn ? -1 : a.ref < b.ref ? 1 : -1));
-  const general = expenses.filter((x) => x.load === GENERAL && inside(x.spentOn));
+    .sort((a, b) => (tripDay(a) < tripDay(b) ? 1 : tripDay(a) > tripDay(b) ? -1 : a.ref < b.ref ? 1 : -1));
+  const general = picks.length ? [] : expenses.filter((x) => x.load === GENERAL && inside(x.spentOn));
   const sum = (list, k) => round2(list.reduce((t, x) => t + x[k], 0));
   const revenue = sum(trips, 'revenue');
   const generalCost = total(general);
   const spent = round2(sum(trips, 'spent') + generalCost);
-  return { trips, general, generalCost, revenue, spent, profit: round2(revenue - spent), margin: revenue ? (revenue - spent) / revenue * 100 : null, late: trips.filter((l) => l.late).length };
+  return { trips, general, generalCost, revenue, spent, profit: round2(revenue - spent), margin: revenue ? (revenue - spent) / revenue * 100 : null, done: trips.filter((l) => l.status === 'done').length, late: trips.filter((l) => l.status === 'done' && l.late).length };
 }
 
 // Every month from the first to the last with money in it, quiet months included, newest 12 at most
 export function monthly({ trips, general }) {
   const m = {};
   const at = (day) => (m[day.slice(0, 7)] = m[day.slice(0, 7)] || { revenue: 0, spent: 0 });
-  trips.forEach((l) => { const k = at(l.finishedOn); k.revenue += l.revenue; k.spent += l.spent; });
+  trips.forEach((l) => { const k = at(tripDay(l)); k.revenue += l.revenue; k.spent += l.spent; });
   general.forEach((x) => { at(x.spentOn).spent += x.amount; });
   const keys = Object.keys(m).sort();
   if (!keys.length) return { months: [], cut: false };
