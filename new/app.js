@@ -6,10 +6,11 @@ import { History } from './history.js';
 import { Fund, blankUse } from './fund.js';
 import { Debts } from './debts.js';
 import { Renewals } from './renewals.js';
+import { Momo } from './momo.js';
 import { Dashboard } from './dashboard.js';
 import { Reports, blankReport } from './reports.js';
 import { Payments } from './payments.js';
-import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, costOf, dueRenewals, expiringOnTrip, renewalName, today, TRUCK_BUDGETS } from './lib.js';
+import { blankLoad, checkLoad, toForm, progress, cedis, niceDate, round2, blankExpense, expensesFor, costOf, dueRenewals, expiringOnTrip, renewalName, momoToSort, today, TRUCK_BUDGETS } from './lib.js';
 
 const PAGES = [
   ['dashboard', 'Dashboard', 'Dashboard', 'M3 3h7v9H3zM14 3h7v5h-7zM14 12h7v9h-7zM3 16h7v5H3z'],
@@ -20,6 +21,7 @@ const PAGES = [
   ['fund', 'Emergency fund', 'Fund', 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4'],
   ['debts', 'Money owed', 'Debts', 'M17 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9.5 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8'],
   ['renewals', 'Renewals', 'Renewals', 'M3 5h18v16H3zM3 10h18M8 2v5M16 2v5M9 15l2 2 4-4'],
+  ['momo', 'Mobile money', 'MoMo', 'M7 2h10v20H7zM11 18h2M10 7h4M12 7v5'],
 ];
 const OUT = 'M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9';
 
@@ -134,6 +136,7 @@ function Shell({ user }) {
   const [costs, setCosts] = useState(null);
   const [debts, setDebts] = useState(null);
   const [renewals, setRenewals] = useState(null);
+  const [momo, setMomo] = useState(null);
   const [draft, setDraft] = useState(blankLoad);
   const [payDraft, setPayDraft] = useState(() => ({ form: blankExpense(), photo: null }));
   const [report, setReport] = useState(blankReport);
@@ -151,9 +154,11 @@ function Shell({ user }) {
     const stopCosts = data.watchExpenses(setCosts, fail);
     const stopDebts = data.watchDebts(setDebts, fail);
     const stopRenewals = data.watchRenewals(setRenewals, fail);
-    return () => { removeEventListener('hashchange', on); stop(); stopCosts(); stopDebts(); stopRenewals(); };
+    const stopMomo = data.watchMomo(setMomo, fail);
+    return () => { removeEventListener('hashchange', on); stop(); stopCosts(); stopDebts(); stopRenewals(); stopMomo(); };
   }, []);
-  const due = dueRenewals(renewals || []).length;
+  const badge = { renewals: [dueRenewals(renewals || []).length, ' due'], momo: [loads && costs && momo ? momoToSort(momo, loads, costs).length : 0, ' to sort'] };
+  const Count = ({ id }) => badge[id] && badge[id][0] > 0 ? html`<span class="count" aria-label=${badge[id][0] + badge[id][1]}>${badge[id][0]}</span>` : null;
   const me = profileFor(user);
   const initials = me.name.split(/\s+/).filter(Boolean).map((w) => w[0]).slice(0, 2).join('').toUpperCase();
   const current = PAGES.find((p) => p[0] === page);
@@ -164,7 +169,7 @@ function Shell({ user }) {
     <aside class="side">
       <div class="logo"><${Logo} /><div class="brand">OBSIDIAN<br />LOGISTICS CO.</div></div>
       <div class="me"><div class="avatar" aria-hidden="true">${initials}</div><div><strong>${me.name}</strong><div class="muted small">${me.role}</div></div></div>
-      <nav class="nav" aria-label="Pages">${PAGES.map(([id, name, , d]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}><${Icon} d=${d} />${name}${id === 'renewals' && due > 0 && html`<span class="count" aria-label=${due + ' due'}>${due}</span>`}</a>`)}</nav>
+      <nav class="nav" aria-label="Pages">${PAGES.map(([id, name, , d]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}><${Icon} d=${d} />${name}${Count({ id })}</a>`)}</nav>
       <button type="button" class="out" onClick=${data.signOut}><${Icon} d=${OUT} />Log out</button>
     </aside>
     <main class="main">
@@ -177,9 +182,10 @@ function Shell({ user }) {
         : page === 'history' ? html`<${History} key=${item} item=${item} loads=${loads} costs=${costs} find=${find} setFind=${setFind} onPay=${pay} />`
         : page === 'fund' ? html`<${Fund} loads=${loads} costs=${costs} draft=${fundDraft} setDraft=${setFundDraft} />`
         : page === 'debts' ? html`<${Debts} debts=${debts} />`
-        : page === 'renewals' ? html`<${Renewals} list=${renewals} loads=${loads} />` : html`<${Reports} renewals=${renewals || []} loads=${loads} costs=${costs} debts=${debts} view=${report} setView=${setReport} budget=${budget} setBudget=${setBudget} />`}
+        : page === 'renewals' ? html`<${Renewals} list=${renewals} loads=${loads} />`
+        : page === 'momo' ? html`<${Momo} list=${momo} loads=${loads} costs=${costs} />` : html`<${Reports} momo=${momo || []} renewals=${renewals || []} loads=${loads} costs=${costs} debts=${debts} view=${report} setView=${setReport} budget=${budget} setBudget=${setBudget} />`}
     </main>
-    <nav class="tabs" aria-label="Pages">${PAGES.map(([id, , short]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}>${short}${id === 'renewals' && due > 0 && html`<span class="count" aria-label=${due + ' due'}>${due}</span>`}</a>`)}</nav>
+    <nav class="tabs" aria-label="Pages">${PAGES.map(([id, , short]) => html`<a key=${id} href=${'#/' + id} aria-current=${id === page ? 'page' : undefined}>${short}${Count({ id })}</a>`)}</nav>
   </div>`;
 }
 

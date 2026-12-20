@@ -401,3 +401,32 @@ export function calendarLink(r) {
   return 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent('Renew ' + renewalName(r) + ', ' + r.who)
     + '&dates=' + plain(start) + '/' + plain(addDays(start, 1)) + '&details=' + encodeURIComponent('Expires ' + niceDate(r.expiresOn) + '.');
 }
+
+// ---------- Mobile money
+
+// MTN's transaction numbers go up with time, so they settle the order within a day
+export const newestMomo = (a, b) => (a.day < b.day ? 1 : a.day > b.day ? -1 : b.id.length - a.id.length || (a.id < b.id ? 1 : -1));
+export const momoCost = (m) => round2(m.amount + m.fees + m.tax);
+
+// What a transaction has been matched to. A match to something since deleted no longer counts.
+export function momoMatch(m, loads, expenses) {
+  if (m.own) return { own: true };
+  const l = m.link || {};
+  if (l.skip) return { skip: true };
+  if (l.expense) { const x = expenses.find((e) => e.id === l.expense); return x ? { expense: x } : null; }
+  if (l.load) { const x = loads.find((e) => e.ref === l.load); return x ? { load: x } : null; }
+  return null;
+}
+export const momoToSort = (list, loads, expenses) => list.filter((m) => !momoMatch(m, loads, expenses));
+
+// Expenses already entered that could be this payment: same amount, not matched to another, nearest day first
+export function likelyExpenses(m, list, expenses) {
+  const taken = new Set(list.filter((x) => x.key !== m.key && x.link && x.link.expense).map((x) => x.link.expense));
+  const far = (x) => Math.abs(daysBetween(m.day, x.spentOn));
+  return expenses.filter((x) => !taken.has(x.id) && (Math.abs(x.amount - m.amount) < 0.011 || Math.abs(x.amount - momoCost(m)) < 0.011) && far(x) <= 14).sort((a, b) => far(a) - far(b));
+}
+
+export function momoSums(list) {
+  const add = (f) => round2(list.filter(f).reduce((n, m) => n + m.amount, 0));
+  return { in: add((m) => !m.own && m.way === 'in'), out: add((m) => !m.own && m.way === 'out'), moved: add((m) => m.own && m.way === 'out' && m.kind === 'pay'), charges: round2(list.reduce((n, m) => n + m.fees + m.tax, 0)) };
+}

@@ -22,6 +22,8 @@ const file = (id) => doc(db, 'v2', 'data', 'files', id);
 const debts = collection(db, 'v2', 'data', 'debts');
 const renewals = collection(db, 'v2', 'data', 'renewals');
 const renewal = (id) => doc(db, 'v2', 'data', 'renewals', id);
+const momo = collection(db, 'v2', 'data', 'momo');
+const momoLine = (key) => doc(db, 'v2', 'data', 'momo', key);
 const debt = (id) => doc(db, 'v2', 'data', 'debts', id);
 
 // Only this account can change anything. The Firestore rules enforce it; this only decides which buttons show.
@@ -151,6 +153,42 @@ export const removeExpense = (x) => runTransaction(db, async (t) => {
   if (x.receipt) t.delete(file(x.receipt.id));
 });
 
+export function watchMomo(cb, onError) {
+  return onSnapshot(momo, (snap) => cb(snap.docs.map((d) => ({ ...d.data(), key: d.id }))), onError);
+}
+
+// A line is stored under its account and MTN's transaction number, so it can never be saved twice
+export async function saveMomo(lines) {
+  for (let i = 0; i < lines.length; i += 100) {
+    const part = lines.slice(i, i + 100);
+    await runTransaction(db, async (t) => {
+      const snaps = await Promise.all(part.map((m) => t.get(momoLine(m.kind + '-' + m.id))));
+      part.forEach((m, n) => { if (!snaps[n].exists()) t.set(momoLine(m.kind + '-' + m.id), { ...m, link: null, createdAt: serverTimestamp(), createdBy: who() }); });
+    });
+  }
+}
+
+export const linkMomo = (key, link) => runTransaction(db, async (t) => {
+  if (!(await t.get(momoLine(key))).exists()) stop('gone');
+  t.update(momoLine(key), { link, ...stamp() });
+});
+
+// The expense and the match are saved together
+export const expenseFromMomo = (key, load, values) => {
+  const id = doc(expenses).id;
+  return runTransaction(db, async (t) => {
+    await openLoad(t, load);
+    const line = await t.get(momoLine(key));
+    if (!line.exists()) stop('gone');
+    const link = line.data().link || {};
+    if (link.skip || link.load || (link.expense && (await t.get(expense(link.expense))).exists())) stop('matched');
+    t.set(expense(id), { ...values, load, receipt: null, createdAt: serverTimestamp(), createdBy: who(), ...stamp() });
+    t.update(momoLine(key), { link: { expense: id }, ...stamp() });
+  });
+};
+
+export const removeMomo = (key) => runTransaction(db, async (t) => { t.delete(momoLine(key)); });
+
 export function watchRenewals(cb, onError) {
   return onSnapshot(renewals, (snap) => cb(snap.docs.map((d) => ({ ...d.data(), id: d.id }))), onError);
 }
@@ -218,6 +256,7 @@ export function problem(e) {
   if (e && e.code === 'closed') return 'This trip is already closed. Reopen it in Payments to change it.';
   if (e && e.code === 'reopened') return 'Someone has just reopened this trip. Cancel, check it and try again.';
   if (e && e.code === 'toomuch') return 'That is more than is still owed. Check the amount and try again.';
+  if (e && e.code === 'matched') return 'This payment has already been sorted. Refresh the page to see it.';
   if (e && e.code === 'gone') return 'Someone has already deleted this.';
   return 'That was not saved. Check your connection and try again.';
 }

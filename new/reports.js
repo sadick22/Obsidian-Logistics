@@ -66,7 +66,7 @@ function Fuel({ f, average }) {
     ${f.known.length > 0 && f.missing > 0 && html`<p class="muted small">${trips(f.missing)} left out because litres or distance are missing.</p>`}</section>`;
 }
 
-export function Reports({ renewals, loads, costs, debts, view, setView, budget, setBudget }) {
+export function Reports({ momo, renewals, loads, costs, debts, view, setView, budget, setBudget }) {
   if (!loads || !costs || !debts) return html`<div class="head"><h1>Reports</h1></div><p class="muted">Loading your reports</p>`;
   const { q, from, to } = view;
   const wrong = from && to && from > to;
@@ -98,5 +98,5 @@ export function Reports({ renewals, loads, costs, debts, view, setView, budget, 
     <div class="thirds"><${Truck} truck=${secondTruck(loads, costs, debts, budget)} budget=${budget} setBudget=${setBudget} /><${Breakdown} list=${byCategory(t, costs)} spent=${t.spent} byFund=${byFund} /><${ByTrip} list=${t.trips} /></div>
     <div class="thirds"><${Fuel} f=${fuel} average=${earlier} /><${Delivery} done=${t.done} late=${t.late} /><${Direction} list=${byDirection(done)} /></div>
     <section class="card"><h2>Monthly revenue and expenses</h2><${MonthlyChart} key=${JSON.stringify(view)} data=${monthly(t)} /></section>
-    <${Backup} renewals=${renewals} loads=${loads} costs=${costs} debts=${debts} />`;
+    <${Backup} momo=${momo} renewals=${renewals} loads=${loads} costs=${costs} debts=${debts} />`;
 }
